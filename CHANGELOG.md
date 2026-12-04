@@ -9,6 +9,8 @@ The **plan IR** uses a separate major (`IR_VERSION` / plan field `v`). See `docs
 
 ## Unreleased
 
+- **Deps:** optional `ux-dom` extra pinned to ux-dom `23dcbe1` (F-14). CI installs it, so the tests that render through ux-dom run instead of skipping.
+
 ### Removed — the `xhtml` render parameter
 
 ux-dom removed its `xhtml` render mode (bitplorer/ux-dom#87), so its walk
