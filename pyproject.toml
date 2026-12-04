@@ -28,6 +28,10 @@ classifiers = [
 ]
 dependencies = []
 
+[project.optional-dependencies]
+# Render peer. Pinned so CI runs the ux-dom face and render tests (F-14).
+ux-dom = ["ux-dom @ git+https://github.com/bitplorer/ux-dom.git@23dcbe1f6a40865b6e6b48e99decccdf1efe2ed4"]
+
 [project.urls]
 Homepage = "https://github.com/bitplorer/ux-motion"
 Repository = "https://github.com/bitplorer/ux-motion"
