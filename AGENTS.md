@@ -59,3 +59,5 @@ PYTHONPATH=. python -m unittest discover -s tests -v
 
 Numbered `docs/00`–`docs/14` are the systematic set — keep them; do not flatten
 into a monolith. Route via [docs/INDEX.md](docs/INDEX.md). README is a gate only.
+
+Repo map (overview, features, API, risks; stamped with the mapped sha): [.claude/repo-map/](.claude/repo-map/).
