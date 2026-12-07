@@ -97,6 +97,10 @@ For any plan **without** bind/scroll side effects:
 
 `morph`, `remove`, `set_attr`, `set_text` are applied for `send.update` Results and mixed payloads. `set_attr` / `remove` apply to **all** `querySelectorAll` matches.
 
+### Security
+
+Only `html` (track `html=` and the `morph` op) is HTML. The player parses it in an inert `<template>` and, before insert, removes `script`, `iframe`, `frame`, `object`, `embed`, `base`, `meta`, `link`, `template`, SVG `animate` / `set`, every `on*` attribute, `srcdoc`, `javascript:` / `vbscript:` / `data:` URLs in `href` / `src` / `xlink:href` / `action` / `formaction`, and a `style` that names one of those schemes or `expression(`. HTML with no element is set as text. `set_attr` drops an attribute the same rules refuse. `set_text` is always `textContent`.
+
 ### Reduced motion
 
 Re-read `matchMedia('(prefers-reduced-motion: reduce)')` on each play (not only at script load).
@@ -110,4 +114,4 @@ If `plan.engine === "view"` and `document.startViewTransition` exists and motion
 - Exact spring settling time across browsers
 - Paint performance
 - Layout thrashing under pathological selectors
-- Security of `html` injection (trusted server content only)
+- Full HTML sanitizing of `html` (escape user content on the server; the player strips script only, see Security)

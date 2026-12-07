@@ -20,6 +20,8 @@
 
 `html=` on a track is markup the host already decided to send. Treat it like any other hypermedia fragment: nonce CSP, no `javascript:` URLs, caller-escaped user content.
 
+The player is a backstop, not a sanitizer: it parses `html` in an inert `<template>` and strips script elements, `on*` handlers and `javascript:` / `data:` URLs before insert, and `set_attr` refuses the same attributes ([docs/05-PLAYER-CONTRACT.md](docs/05-PLAYER-CONTRACT.md#security)).
+
 ## Reporting
 
 Report vulnerabilities **privately**:

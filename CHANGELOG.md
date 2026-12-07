@@ -11,6 +11,15 @@ The **plan IR** uses a separate major (`IR_VERSION` / plan field `v`). See `docs
 
 - **Deps:** optional `ux-dom` extra pinned to ux-dom `23dcbe1` (F-14). CI installs it, so the tests that render through ux-dom run instead of skipping.
 
+### Security — the player strips script from wire HTML and `set_attr`
+
+`injectHtml` parsed `html` with `innerHTML` on a live-document `<div>`, so
+`<img onerror>` ran before insert, and `set_attr` wrote any attribute. Now
+`html` parses in an inert `<template>`; script elements, `on*` handlers and
+`javascript:` / `vbscript:` / `data:` URLs are stripped before insert; HTML
+with no element is set as text; `set_attr` drops the same attributes. See
+docs/05-PLAYER-CONTRACT.md, Security.
+
 ### Removed — the `xhtml` render parameter
 
 ux-dom removed its `xhtml` render mode (bitplorer/ux-dom#87), so its walk
