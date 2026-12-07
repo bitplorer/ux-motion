@@ -468,7 +468,7 @@
 
   // Wire HTML and set_attr values are server data: drop what would run script.
   var UNSAFE_TAGS = { SCRIPT: 1, IFRAME: 1, FRAME: 1, OBJECT: 1, EMBED: 1, BASE: 1, META: 1, LINK: 1, TEMPLATE: 1, ANIMATE: 1, SET: 1 };
-  var URL_ATTRS = { href: 1, src: 1, "xlink:href": 1, action: 1, formaction: 1 };
+  var URL_ATTRS = { href: 1, src: 1, "xlink:href": 1, action: 1, formaction: 1, data: 1 };
 
   function allowAttr(name, value) {
     name = String(name).toLowerCase();
@@ -869,6 +869,8 @@
     }
     if (op.op === "set_attr" && op.target && op.attrs) {
       applyAll(op.target, function (sa) {
+        // An existing <animate> / <object> turns any attribute into a script URL.
+        if (UNSAFE_TAGS[sa.tagName.toUpperCase()]) return;
         Object.keys(op.attrs).forEach(function (k) {
           var v = String(op.attrs[k]);
           if (allowAttr(k, v)) sa.setAttribute(k, v);

@@ -225,6 +225,9 @@ class ScriptPayloadTests(unittest.TestCase):
     def test_set_attr_refuses_handlers_and_script_urls(self) -> None:
         self.assertEqual(self.got["a"], {"id": "a", "data-uxm-present": "1"})
 
+    def test_set_attr_skips_script_capable_targets(self) -> None:
+        self.assertEqual(self.got["anim"], {"id": "anim"})
+
 
 class GapZeroTests(unittest.TestCase):
     def test_default_stagger_gap_stays_40(self) -> None:

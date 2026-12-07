@@ -99,7 +99,7 @@ For any plan **without** bind/scroll side effects:
 
 ### Security
 
-Only `html` (track `html=` and the `morph` op) is HTML. The player parses it in an inert `<template>` and, before insert, removes `script`, `iframe`, `frame`, `object`, `embed`, `base`, `meta`, `link`, `template`, SVG `animate` / `set`, every `on*` attribute, `srcdoc`, `javascript:` / `vbscript:` / `data:` URLs in `href` / `src` / `xlink:href` / `action` / `formaction`, and a `style` that names one of those schemes or `expression(`. HTML with no element is set as text. `set_attr` drops an attribute the same rules refuse. `set_text` is always `textContent`.
+Only `html` (track `html=` and the `morph` op) is HTML. The player parses it in an inert `<template>` and, before insert, removes `script`, `iframe`, `frame`, `object`, `embed`, `base`, `meta`, `link`, `template`, SVG `animate` / `set`, every `on*` attribute, `srcdoc`, `javascript:` / `vbscript:` / `data:` URLs in `href` / `src` / `xlink:href` / `action` / `formaction` / `data`, and a `style` that names one of those schemes or `expression(`. HTML with no element is set as text. `set_attr` drops an attribute the same rules refuse and skips a target whose tag is on that list. `set_text` is always `textContent`. Page libraries that run code from attributes (Alpine `x-init`, htmx `hx-on`, custom elements) are not covered.
 
 ### Reduced motion
 

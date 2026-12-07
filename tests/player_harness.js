@@ -247,7 +247,8 @@ function scriptRisk(node) {
 }
 
 function recordLiveScript(node) {
-  // innerHTML never runs <script>; handlers on parsed elements do.
+  // innerHTML never runs <script>; handlers on parsed elements do. A
+  // javascript: href only runs on click, so counting it over-reports (safe side).
   var risk = node.tagName === "SCRIPT" ? "" : scriptRisk(node);
   if (risk) ranScript.push(risk);
 }
@@ -450,7 +451,19 @@ function xssOnce() {
   UxMotion.applyOp({
     op: "set_attr",
     target: "#a",
-    attrs: { onclick: "alert(4)", href: "javascript:alert(5)", style: "background:url(javascript:alert(6))", "data-uxm-present": "1" },
+    attrs: {
+      onclick: "alert(4)",
+      ONMOUSEOVER: "alert(5)",
+      href: "javascript:alert(6)",
+      style: "background:url(javascript:alert(7))",
+      "data-uxm-present": "1",
+    },
+  });
+  mount("animate", "anim");
+  UxMotion.applyOp({
+    op: "set_attr",
+    target: "#anim",
+    attrs: { attributeName: "href", values: "javascript:alert(8)" },
   });
   var live = [];
   walk(document.documentElement, function (n) {
@@ -462,6 +475,7 @@ function xssOnce() {
     live: live,
     x: snapshot(document.getElementById("x")),
     a: document.getElementById("a").attrs,
+    anim: document.getElementById("anim").attrs,
   };
 }
 

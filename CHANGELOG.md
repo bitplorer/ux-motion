@@ -17,8 +17,10 @@ The **plan IR** uses a separate major (`IR_VERSION` / plan field `v`). See `docs
 `<img onerror>` ran before insert, and `set_attr` wrote any attribute. Now
 `html` parses in an inert `<template>`; script elements, `on*` handlers and
 `javascript:` / `vbscript:` / `data:` URLs are stripped before insert; HTML
-with no element is set as text; `set_attr` drops the same attributes. See
-docs/05-PLAYER-CONTRACT.md, Security.
+with no element is set as text; `set_attr` drops the same attributes and
+skips targets with an unsafe tag. Side effects: wire `<template>` elements
+are removed, a top-level `<tr>` / `<td>` now survives the parse, and
+text-only HTML loses comments. See docs/05-PLAYER-CONTRACT.md, Security.
 
 ### Removed — the `xhtml` render parameter
 

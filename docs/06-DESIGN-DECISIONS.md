@@ -88,7 +88,7 @@ Every non-trivial choice is recorded here so maintainers do not re-litigate sett
 
 **Decision:** No Python sanitizer. The player strips script on insert as a backstop.
 
-**Reasoning:** Same model as server-driven morph. Sanitization of user content belongs at the boundary that accepts it, not inside the motion plan. The player still parses wire HTML in an inert `<template>` and drops script before insert, so a missed escape is not script execution (see 05-PLAYER-CONTRACT, Security).
+**Reasoning:** Same model as server-driven morph. Sanitization of user content belongs at the boundary that accepts it, not inside the motion plan. The player still parses wire HTML in an inert `<template>` and drops the browser's built-in script vectors before insert (see 05-PLAYER-CONTRACT, Security). Page libraries that run code from attributes (Alpine `x-init`, htmx `hx-on`, custom elements) are not covered; escaping stays the host's job.
 
 ---
 
