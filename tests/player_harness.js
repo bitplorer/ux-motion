@@ -1,7 +1,7 @@
 "use strict";
 
 /* Node DOM shim for the packaged player. No dependencies.
-   stdin: {"probe":"duration","plans":{...}} or {"probe":"morph"}
+   stdin: {"probe":"duration","plans":{...}}, {"probe":"morph"} or {"probe":"xss"}
    stdout: one JSON object. */
 
 const fs = require("fs");
@@ -28,6 +28,10 @@ Element.prototype.setAttribute = function (name, value) {
 
 Element.prototype.getAttribute = function (name) {
   return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null;
+};
+
+Element.prototype.hasAttribute = function (name) {
+  return Object.prototype.hasOwnProperty.call(this.attrs, name);
 };
 
 Element.prototype.removeAttribute = function (name) {
@@ -210,8 +214,48 @@ Object.defineProperty(Element.prototype, "innerHTML", {
     this.children = [];
     var parsed = parseHTML(html);
     for (var i = 0; i < parsed.length; i++) this.appendChild(parsed[i]);
+    // A live-document parse fires handlers (img onerror) even when detached;
+    // a <template> parse is inert.
+    if (this.tagName !== "TEMPLATE") walk(this, recordLiveScript);
   },
 });
+
+Object.defineProperty(Element.prototype, "attributes", {
+  get: function () {
+    var attrs = this.attrs;
+    return Object.keys(attrs).map(function (name) {
+      return { name: name, value: attrs[name] };
+    });
+  },
+});
+
+// Stand-in DocumentFragment: a template's content is the template itself here.
+Object.defineProperty(Element.prototype, "content", {
+  get: function () {
+    return this.tagName === "TEMPLATE" ? this : undefined;
+  },
+});
+
+const ranScript = [];
+
+function scriptRisk(node) {
+  if (node.tagName === "SCRIPT") return "<script>";
+  return node.attributes
+    .filter(function (a) {
+      return /^on/i.test(a.name) || /^\s*javascript:/i.test(a.value);
+    })
+    .map(function (a) {
+      return a.name + "=" + a.value;
+    })
+    .join(" ");
+}
+
+function recordLiveScript(node) {
+  // innerHTML never runs <script>; handlers on parsed elements do. A
+  // javascript: href only runs on click, so counting it over-reports (safe side).
+  var risk = node.tagName === "SCRIPT" ? "" : scriptRisk(node);
+  if (risk) ranScript.push(risk);
+}
 
 function walk(node, visit) {
   if (!node || !node.children) return;
@@ -241,6 +285,7 @@ function queryAll(root, sel) {
 
 const document = {
   readyState: "complete",
+  title: "",
   documentElement: null,
   body: null,
   activeElement: null,
@@ -389,6 +434,68 @@ function morphOnce(focused) {
   };
 }
 
+function snapshot(node) {
+  var out = [];
+  walk({ children: [node] }, function (n) {
+    out.push({ tag: n.tagName.toLowerCase(), attrs: n.attrs });
+  });
+  return out;
+}
+
+function xssOnce() {
+  ranScript.length = 0;
+  global.Idiomorph = undefined;
+  UxMotion.applyOp({
+    op: "morph",
+    target: "#x",
+    html:
+      '<div id="x"><img src="x.png" onerror="alert(1)"><a href=" java\tscript:alert(2)">a</a>' +
+      '<a href="data:text/html;base64,PHNjcmlwdD4=">b</a><script>alert(3)</script>' +
+      '<p class="ok" style="color: red">ok</p></div>',
+  });
+  UxMotion.applyOp({
+    op: "set_attr",
+    target: "#a",
+    attrs: {
+      onclick: "alert(4)",
+      ONMOUSEOVER: "alert(5)",
+      href: "javascript:alert(6)",
+      style: "background:url(javascript:alert(7))",
+      "data-uxm-present": "1",
+    },
+  });
+  mount("animate", "anim");
+  UxMotion.applyOp({
+    op: "set_attr",
+    target: "#anim",
+    attrs: { attributeName: "href", values: "javascript:alert(8)" },
+  });
+  mount("div", "y");
+  UxMotion.applyOp({
+    op: "morph",
+    target: "#y",
+    html:
+      '<div id="y"><img name="createElement" src="data:image/png;base64,iVBORw0KGgo=">' +
+      '<img src="data:image/svg+xml;base64,PHN2Zz4="><p ' +
+      'style="background:url(data:image/jpeg;base64,AAAA)">p</p>' +
+      '<i style="background:url(data:image/svg+xml,x)">i</i>' +
+      '<a href="data:image/png;base64,AAAA">a</a><div id="title">t</div></div>',
+  });
+  var live = [];
+  walk(document.documentElement, function (n) {
+    var risk = scriptRisk(n);
+    if (risk) live.push(risk);
+  });
+  return {
+    ran: ranScript.slice(),
+    live: live,
+    x: snapshot(document.getElementById("x")),
+    a: document.getElementById("a").attrs,
+    anim: document.getElementById("anim").attrs,
+    y: snapshot(document.getElementById("y")),
+  };
+}
+
 async function main() {
   var raw = fs.readFileSync(0, "utf8");
   var req = JSON.parse(raw);
@@ -402,6 +509,8 @@ async function main() {
     result = await playLabeled(req.plans);
   } else if (req.probe === "morph") {
     result = { focused: morphOnce(true), unfocused: morphOnce(false) };
+  } else if (req.probe === "xss") {
+    result = xssOnce();
   } else {
     throw new Error("unknown probe " + req.probe);
   }

@@ -466,13 +466,53 @@
     }
   }
 
+  // Wire HTML and set_attr values are server data: drop what would run script.
+  var UNSAFE_TAGS = { SCRIPT: 1, IFRAME: 1, FRAME: 1, OBJECT: 1, EMBED: 1, BASE: 1, META: 1, LINK: 1, TEMPLATE: 1, ANIMATE: 1, SET: 1 };
+  var URL_ATTRS = { href: 1, src: 1, "xlink:href": 1, action: 1, formaction: 1, data: 1 };
+
+  function allowAttr(name, value, el) {
+    name = String(name).toLowerCase();
+    if (name.indexOf("on") === 0 || name === "srcdoc") return false;
+    // <img name="createElement"> would shadow document.createElement (DOM clobbering).
+    // document exposes only name on form/img and id on an img that has a name
+    // (embed/iframe/object are stripped).
+    var tag = el.tagName.toUpperCase();
+    var named = name === "name" ? tag === "FORM" || tag === "IMG" : name === "id" && tag === "IMG" && el.hasAttribute("name");
+    if (named && String(value) in document) return false;
+    // Browsers skip whitespace and control characters inside a scheme ("java\tscript:").
+    var v = String(value).replace(/[\u0000- ]/g, "");
+    // Raster data: images cannot run script; svg+xml and other data: types can.
+    if (name === "style") return !/(javascript|vbscript):|expression\(|data:(?!image\/(png|gif|jpe?g|webp|avif)[;,])/i.test(v);
+    if (!URL_ATTRS[name]) return true;
+    if (/^data:image\/(png|gif|jpe?g|webp|avif)[;,]/i.test(v)) return name === "src";
+    return !/^(javascript|vbscript|data):/i.test(v);
+  }
+
+  function stripUnsafe(root) {
+    var kids = root.children;
+    for (var i = kids.length - 1; i >= 0; i--) {
+      var el = kids[i];
+      if (UNSAFE_TAGS[el.tagName.toUpperCase()]) {
+        root.removeChild(el);
+        continue;
+      }
+      for (var j = el.attributes.length - 1; j >= 0; j--) {
+        var a = el.attributes[j];
+        if (!allowAttr(a.name, a.value, el)) el.removeAttribute(a.name);
+      }
+      stripUnsafe(el);
+    }
+  }
+
   function injectHtml(host, html) {
     if (!host) return null;
-    var wrap = document.createElement("div");
-    wrap.innerHTML = String(html);
-    var incoming = wrap.firstElementChild;
+    // <template> parses inert: no handler fires and nothing loads before stripUnsafe.
+    var tpl = document.createElement("template");
+    tpl.innerHTML = String(html);
+    stripUnsafe(tpl.content);
+    var incoming = tpl.content.firstElementChild;
     if (!incoming) {
-      host.innerHTML = String(html);
+      host.textContent = tpl.content.textContent;
       return host;
     }
     incoming.setAttribute("data-uxm-incoming", "1");
@@ -838,8 +878,11 @@
     }
     if (op.op === "set_attr" && op.target && op.attrs) {
       applyAll(op.target, function (sa) {
+        // An existing <animate> / <object> turns any attribute into a script URL.
+        if (UNSAFE_TAGS[sa.tagName.toUpperCase()]) return;
         Object.keys(op.attrs).forEach(function (k) {
-          sa.setAttribute(k, String(op.attrs[k]));
+          var v = String(op.attrs[k]);
+          if (allowAttr(k, v, sa)) sa.setAttribute(k, v);
         });
       });
     }

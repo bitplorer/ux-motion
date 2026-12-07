@@ -97,6 +97,10 @@ For any plan **without** bind/scroll side effects:
 
 `morph`, `remove`, `set_attr`, `set_text` are applied for `send.update` Results and mixed payloads. `set_attr` / `remove` apply to **all** `querySelectorAll` matches.
 
+### Security
+
+Only `html` (track `html=` and the `morph` op) is HTML. The player parses it in an inert `<template>` and, before insert, removes `script`, `iframe`, `frame`, `object`, `embed`, `base`, `meta`, `link`, `template`, SVG `animate` / `set`, every `on*` attribute, `srcdoc`, `javascript:` / `vbscript:` / `data:` URLs in `href` / `src` / `xlink:href` / `action` / `formaction` / `data`, and a `style` that names one of those schemes or `expression(`. Raster `data:image/png|gif|jpeg|webp|avif` is allowed in `src` and in a `style` `url()`; `svg+xml` and every other `data:` type stay blocked. A `name` on `form` / `img`, or an `id` on an `img` that also has a `name`, is dropped when it equals a `document` property (`createElement`, `body`, …): those are the only attributes `document` exposes by name, so they could shadow that property. An `id` on any other element is kept. HTML with no element is set as text. `set_attr` drops an attribute the same rules refuse and skips a target whose tag is on that list. `set_text` is always `textContent`. Page libraries that run code from attributes (Alpine `x-init`, htmx `hx-on`, custom elements) are not covered. `<style>` elements pass through, so CSS injection (restyling, overlays, CSS-based exfiltration) is still possible, though not script. The player is a backstop, not a sanitizer: hosts must not put untrusted HTML in `html=`.
+
 ### Reduced motion
 
 Re-read `matchMedia('(prefers-reduced-motion: reduce)')` on each play (not only at script load).
@@ -110,4 +114,4 @@ If `plan.engine === "view"` and `document.startViewTransition` exists and motion
 - Exact spring settling time across browsers
 - Paint performance
 - Layout thrashing under pathological selectors
-- Security of `html` injection (trusted server content only)
+- Full HTML sanitizing of `html` (escape user content on the server; the player strips script only, see Security)

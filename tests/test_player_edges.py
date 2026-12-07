@@ -202,6 +202,48 @@ class InjectHtmlTests(unittest.TestCase):
         self.assertIsNone(got["thrown"])
 
 
+class ScriptPayloadTests(unittest.TestCase):
+    """Wire HTML and set_attr values never run script."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.got = _node_player({"probe": "xss"})
+
+    def test_no_handler_runs_and_none_lands_in_the_dom(self) -> None:
+        self.assertEqual(self.got["ran"], [])
+        self.assertEqual(self.got["live"], [])
+
+    def test_morph_html_keeps_safe_markup_only(self) -> None:
+        nodes = self.got["x"]
+        self.assertNotIn("script", [n["tag"] for n in nodes])
+        img = next(n for n in nodes if n["tag"] == "img")
+        self.assertEqual(img["attrs"], {"src": "x.png"})
+        self.assertEqual([n["attrs"] for n in nodes if n["tag"] == "a"], [{}, {}])
+        p = next(n for n in nodes if n["tag"] == "p")
+        self.assertEqual(p["attrs"], {"class": "ok", "style": "color: red"})
+
+    def test_set_attr_refuses_handlers_and_script_urls(self) -> None:
+        self.assertEqual(self.got["a"], {"id": "a", "data-uxm-present": "1"})
+
+    def test_img_name_that_shadows_document_is_dropped_but_div_id_kept(self) -> None:
+        attrs = [n["attrs"] for n in self.got["y"]]
+        self.assertFalse(any(a.get("name") == "createElement" for a in attrs), attrs)
+        # Only form/img names (and an img id beside a name) reach document.
+        self.assertIn({"id": "title"}, attrs)
+
+    def test_raster_data_images_pass_and_other_data_urls_stay_blocked(self) -> None:
+        by_tag = {}
+        for n in self.got["y"]:
+            by_tag.setdefault(n["tag"], []).append(n["attrs"])
+        self.assertEqual(by_tag["img"], [{"src": "data:image/png;base64,iVBORw0KGgo="}, {}])
+        self.assertEqual(by_tag["p"], [{"style": "background:url(data:image/jpeg;base64,AAAA)"}])
+        self.assertEqual(by_tag["i"], [{}])
+        self.assertEqual(by_tag["a"], [{}])
+
+    def test_set_attr_skips_script_capable_targets(self) -> None:
+        self.assertEqual(self.got["anim"], {"id": "anim"})
+
+
 class GapZeroTests(unittest.TestCase):
     def test_default_stagger_gap_stays_40(self) -> None:
         plan = scene("g").stagger_in(".item", fade.enter(ms=10)).plan()
