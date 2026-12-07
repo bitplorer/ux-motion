@@ -465,6 +465,17 @@ function xssOnce() {
     target: "#anim",
     attrs: { attributeName: "href", values: "javascript:alert(8)" },
   });
+  mount("div", "y");
+  UxMotion.applyOp({
+    op: "morph",
+    target: "#y",
+    html:
+      '<div id="y"><img name="createElement" src="data:image/png;base64,iVBORw0KGgo=">' +
+      '<img src="data:image/svg+xml;base64,PHN2Zz4="><p id="getElementById" ' +
+      'style="background:url(data:image/jpeg;base64,AAAA)">p</p>' +
+      '<i style="background:url(data:image/svg+xml,x)">i</i>' +
+      '<a href="data:image/png;base64,AAAA">a</a></div>',
+  });
   var live = [];
   walk(document.documentElement, function (n) {
     var risk = scriptRisk(n);
@@ -476,6 +487,7 @@ function xssOnce() {
     x: snapshot(document.getElementById("x")),
     a: document.getElementById("a").attrs,
     anim: document.getElementById("anim").attrs,
+    y: snapshot(document.getElementById("y")),
   };
 }
 

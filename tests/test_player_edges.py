@@ -225,6 +225,20 @@ class ScriptPayloadTests(unittest.TestCase):
     def test_set_attr_refuses_handlers_and_script_urls(self) -> None:
         self.assertEqual(self.got["a"], {"id": "a", "data-uxm-present": "1"})
 
+    def test_id_or_name_that_shadows_document_is_dropped(self) -> None:
+        attrs = [n["attrs"] for n in self.got["y"]]
+        self.assertFalse(any(a.get("id") == "getElementById" for a in attrs), attrs)
+        self.assertFalse(any(a.get("name") == "createElement" for a in attrs), attrs)
+
+    def test_raster_data_images_pass_and_other_data_urls_stay_blocked(self) -> None:
+        by_tag = {}
+        for n in self.got["y"]:
+            by_tag.setdefault(n["tag"], []).append(n["attrs"])
+        self.assertEqual(by_tag["img"], [{"src": "data:image/png;base64,iVBORw0KGgo="}, {}])
+        self.assertEqual(by_tag["p"], [{"style": "background:url(data:image/jpeg;base64,AAAA)"}])
+        self.assertEqual(by_tag["i"], [{}])
+        self.assertEqual(by_tag["a"], [{}])
+
     def test_set_attr_skips_script_capable_targets(self) -> None:
         self.assertEqual(self.got["anim"], {"id": "anim"})
 

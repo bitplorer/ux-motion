@@ -473,10 +473,15 @@
   function allowAttr(name, value) {
     name = String(name).toLowerCase();
     if (name.indexOf("on") === 0 || name === "srcdoc") return false;
+    // <img name="createElement"> would shadow document.createElement (DOM clobbering).
+    if ((name === "id" || name === "name") && String(value) in document) return false;
     // Browsers skip whitespace and control characters inside a scheme ("java\tscript:").
     var v = String(value).replace(/[\u0000- ]/g, "");
-    if (name === "style") return !/(javascript|vbscript|data):|expression\(/i.test(v);
-    return !(URL_ATTRS[name] && /^(javascript|vbscript|data):/i.test(v));
+    // Raster data: images cannot run script; svg+xml and other data: types can.
+    if (name === "style") return !/(javascript|vbscript):|expression\(|data:(?!image\/(png|gif|jpe?g|webp|avif)[;,])/i.test(v);
+    if (!URL_ATTRS[name]) return true;
+    if (/^data:image\/(png|gif|jpe?g|webp|avif)[;,]/i.test(v)) return name === "src";
+    return !/^(javascript|vbscript|data):/i.test(v);
   }
 
   function stripUnsafe(root) {
