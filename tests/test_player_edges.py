@@ -225,10 +225,11 @@ class ScriptPayloadTests(unittest.TestCase):
     def test_set_attr_refuses_handlers_and_script_urls(self) -> None:
         self.assertEqual(self.got["a"], {"id": "a", "data-uxm-present": "1"})
 
-    def test_id_or_name_that_shadows_document_is_dropped(self) -> None:
+    def test_img_name_that_shadows_document_is_dropped_but_div_id_kept(self) -> None:
         attrs = [n["attrs"] for n in self.got["y"]]
-        self.assertFalse(any(a.get("id") == "getElementById" for a in attrs), attrs)
         self.assertFalse(any(a.get("name") == "createElement" for a in attrs), attrs)
+        # Only form/img names (and an img id beside a name) reach document.
+        self.assertIn({"id": "title"}, attrs)
 
     def test_raster_data_images_pass_and_other_data_urls_stay_blocked(self) -> None:
         by_tag = {}

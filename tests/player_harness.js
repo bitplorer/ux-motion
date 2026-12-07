@@ -30,6 +30,10 @@ Element.prototype.getAttribute = function (name) {
   return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null;
 };
 
+Element.prototype.hasAttribute = function (name) {
+  return Object.prototype.hasOwnProperty.call(this.attrs, name);
+};
+
 Element.prototype.removeAttribute = function (name) {
   delete this.attrs[name];
 };
@@ -281,6 +285,7 @@ function queryAll(root, sel) {
 
 const document = {
   readyState: "complete",
+  title: "",
   documentElement: null,
   body: null,
   activeElement: null,
@@ -471,10 +476,10 @@ function xssOnce() {
     target: "#y",
     html:
       '<div id="y"><img name="createElement" src="data:image/png;base64,iVBORw0KGgo=">' +
-      '<img src="data:image/svg+xml;base64,PHN2Zz4="><p id="getElementById" ' +
+      '<img src="data:image/svg+xml;base64,PHN2Zz4="><p ' +
       'style="background:url(data:image/jpeg;base64,AAAA)">p</p>' +
       '<i style="background:url(data:image/svg+xml,x)">i</i>' +
-      '<a href="data:image/png;base64,AAAA">a</a></div>',
+      '<a href="data:image/png;base64,AAAA">a</a><div id="title">t</div></div>',
   });
   var live = [];
   walk(document.documentElement, function (n) {

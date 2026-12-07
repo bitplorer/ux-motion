@@ -19,8 +19,9 @@ The **plan IR** uses a separate major (`IR_VERSION` / plan field `v`). See `docs
 `javascript:` / `vbscript:` / `data:` URLs are stripped before insert; HTML
 with no element is set as text; `set_attr` drops the same attributes and
 skips targets with an unsafe tag. Raster `data:image/*` (png, gif, jpeg,
-webp, avif) stays allowed in `src` and style `url()`. An `id` / `name` that
-equals a `document` property is dropped (DOM clobbering). Side effects: wire `<template>` elements
+webp, avif) stays allowed in `src` and style `url()`. A `name` on `form` /
+`img`, or an `id` on an `img` that has a `name`, is dropped when it equals a
+`document` property (DOM clobbering); other ids are kept. Side effects: wire `<template>` elements
 are removed, a top-level `<tr>` / `<td>` now survives the parse, and
 text-only HTML loses comments. See docs/05-PLAYER-CONTRACT.md, Security.
 

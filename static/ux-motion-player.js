@@ -470,11 +470,15 @@
   var UNSAFE_TAGS = { SCRIPT: 1, IFRAME: 1, FRAME: 1, OBJECT: 1, EMBED: 1, BASE: 1, META: 1, LINK: 1, TEMPLATE: 1, ANIMATE: 1, SET: 1 };
   var URL_ATTRS = { href: 1, src: 1, "xlink:href": 1, action: 1, formaction: 1, data: 1 };
 
-  function allowAttr(name, value) {
+  function allowAttr(name, value, el) {
     name = String(name).toLowerCase();
     if (name.indexOf("on") === 0 || name === "srcdoc") return false;
     // <img name="createElement"> would shadow document.createElement (DOM clobbering).
-    if ((name === "id" || name === "name") && String(value) in document) return false;
+    // document exposes only name on form/img and id on an img that has a name
+    // (embed/iframe/object are stripped).
+    var tag = el.tagName.toUpperCase();
+    var named = name === "name" ? tag === "FORM" || tag === "IMG" : name === "id" && tag === "IMG" && el.hasAttribute("name");
+    if (named && String(value) in document) return false;
     // Browsers skip whitespace and control characters inside a scheme ("java\tscript:").
     var v = String(value).replace(/[\u0000- ]/g, "");
     // Raster data: images cannot run script; svg+xml and other data: types can.
@@ -494,7 +498,7 @@
       }
       for (var j = el.attributes.length - 1; j >= 0; j--) {
         var a = el.attributes[j];
-        if (!allowAttr(a.name, a.value)) el.removeAttribute(a.name);
+        if (!allowAttr(a.name, a.value, el)) el.removeAttribute(a.name);
       }
       stripUnsafe(el);
     }
@@ -878,7 +882,7 @@
         if (UNSAFE_TAGS[sa.tagName.toUpperCase()]) return;
         Object.keys(op.attrs).forEach(function (k) {
           var v = String(op.attrs[k]);
-          if (allowAttr(k, v)) sa.setAttribute(k, v);
+          if (allowAttr(k, v, sa)) sa.setAttribute(k, v);
         });
       });
     }
