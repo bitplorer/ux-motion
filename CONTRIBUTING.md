@@ -17,7 +17,16 @@ PYTHONPATH=. python -c "from ux_motion import scene, fade; print(scene('x').ente
 PYTHONPATH=. python -m unittest discover -s tests -v
 ```
 
+Without ux-dom, the tests that render through it skip. CI fails on any skip, so
+run them too: `pip install -e ".[ux-dom]"`.
+
 Runnable sample: `PYTHONPATH=. python examples/minimal.py`.
+
+## Bumping ux-dom
+
+The pin is the `ux-dom` extra in `pyproject.toml`, always a full commit SHA. When
+ux-dom changes something ux-motion uses (a render hook signature, for example),
+bump the pin in the same PR that adapts the code.
 
 ## Laws
 
