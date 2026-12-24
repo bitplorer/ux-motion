@@ -9,7 +9,7 @@ The **plan IR** uses a separate major (`IR_VERSION` / plan field `v`). See `docs
 
 ## Unreleased
 
-- **Deps:** optional `ux-dom` extra pinned to ux-dom `23dcbe1` (F-14). CI installs it, so the tests that render through ux-dom run instead of skipping.
+- **Deps:** optional `ux-dom` extra pinned to a ux-dom commit (F-14). CI installs it and fails on any skipped test, so the tests that render through ux-dom always run. A second job runs without ux-dom (#18).
 
 ### Security — the player strips script from wire HTML and `set_attr`
 
