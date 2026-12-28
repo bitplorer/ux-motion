@@ -8,6 +8,7 @@ existing default (240 on a track recipe, 320 when a share omits its recipe).
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import shutil
 import subprocess
@@ -67,6 +68,11 @@ def _node_player(probe: dict) -> dict:
     if proc.returncode != 0:
         raise AssertionError(proc.stderr or proc.stdout)
     return json.loads(proc.stdout)
+
+
+def _player_words() -> dict:
+    source = PLAYER.read_text(encoding="utf-8")
+    return json.loads(source.split("var BOOLEAN_WORDS = ", 1)[1].split(";", 1)[0])
 
 
 class DurationZeroTests(unittest.TestCase):
@@ -242,6 +248,45 @@ class ScriptPayloadTests(unittest.TestCase):
 
     def test_set_attr_skips_script_capable_targets(self) -> None:
         self.assertEqual(self.got["anim"], {"id": "anim"})
+
+
+class BooleanAttrTests(unittest.TestCase):
+    """``set_attr`` with True, False and None gives what ux-dom and ux-channel give."""
+
+    def _patched(self, before: dict, attrs: dict) -> dict:
+        got = _node_player({"probe": "set_attr", "before": before, "attrs": attrs})
+        self.assertEqual(got.pop("id"), "b")
+        return got
+
+    def test_false_and_none_take_the_attribute_off(self) -> None:
+        before = dict.fromkeys(["disabled", "hidden", "href"], "x")
+        for value in (False, None):
+            self.assertEqual(self._patched(before, dict.fromkeys(before, value)), {})
+
+    def test_true_sets_it_empty_and_other_values_are_text(self) -> None:
+        got = self._patched({}, {"disabled": True, "tabindex": 0, "title": "false"})
+        self.assertEqual(got, {"disabled": "", "tabindex": "0", "title": "false"})
+
+    def test_none_takes_off_an_attribute_with_words(self) -> None:
+        before = {"aria-expanded": "true", "translate": "no"}
+        self.assertEqual(self._patched(before, dict.fromkeys(before)), {})
+
+    def test_the_script_filter_stays_in_front(self) -> None:
+        for value in (True, False, None):
+            got = self._patched({"onclick": "x"}, {"onclick": value, "srcdoc": value})
+            self.assertEqual(got, {"onclick": "x"})
+
+    def test_the_words_of_true_and_false(self) -> None:
+        words = {**_player_words(), "aria-expanded": ["true", "false"], "data-open": ["true", "false"]}
+        for index, value in enumerate((True, False)):
+            want = {name: pair[index] for name, pair in words.items()}
+            self.assertEqual(self._patched({}, dict.fromkeys(words, value)), want)
+
+    @unittest.skipUnless(importlib.util.find_spec("ux_dom"), "ux-dom not installed")
+    def test_the_table_is_the_one_of_ux_dom(self) -> None:
+        from ux_dom.dom.src.utils.dom_util import _TRUE_FALSE_WORDS
+
+        self.assertEqual(_player_words(), {name: list(pair) for name, pair in _TRUE_FALSE_WORDS.items()})
 
 
 class GapZeroTests(unittest.TestCase):

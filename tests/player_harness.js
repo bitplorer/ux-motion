@@ -1,7 +1,8 @@
 "use strict";
 
 /* Node DOM shim for the packaged player. No dependencies.
-   stdin: {"probe":"duration","plans":{...}}, {"probe":"morph"} or {"probe":"xss"}
+   stdin: {"probe":"duration","plans":{...}}, {"probe":"morph"}, {"probe":"xss"}
+   or {"probe":"set_attr","before":{...},"attrs":{...}}
    stdout: one JSON object. */
 
 const fs = require("fs");
@@ -496,6 +497,15 @@ function xssOnce() {
   };
 }
 
+function setAttrOnce(before, attrs) {
+  var el = mount("button", "b");
+  Object.keys(before).forEach(function (name) {
+    el.setAttribute(name, before[name]);
+  });
+  UxMotion.applyOp({ op: "set_attr", target: "#b", attrs: attrs });
+  return document.getElementById("b").attrs;
+}
+
 async function main() {
   var raw = fs.readFileSync(0, "utf8");
   var req = JSON.parse(raw);
@@ -511,6 +521,8 @@ async function main() {
     result = { focused: morphOnce(true), unfocused: morphOnce(false) };
   } else if (req.probe === "xss") {
     result = xssOnce();
+  } else if (req.probe === "set_attr") {
+    result = setAttrOnce(req.before, req.attrs);
   } else {
     throw new Error("unknown probe " + req.probe);
   }

@@ -11,6 +11,14 @@ The **plan IR** uses a separate major (`IR_VERSION` / plan field `v`). See `docs
 
 - **Deps:** optional `ux-dom` extra pinned to a ux-dom commit (F-14). CI installs it and fails on any skipped test, so the tests that render through ux-dom always run. A second job runs without ux-dom (#18).
 
+### Fixed — `set_attr` with `False` or `None` removes the attribute
+
+The player wrote every value as text: `disabled: False` became
+`disabled="false"`, which keeps a button disabled, and `None` became `null`
+(#24). `True` now sets the attribute empty. On `aria-*`, `data-*`, `translate`,
+`autocomplete` and the others in docs/05-PLAYER-CONTRACT.md a boolean writes
+its word, as in ux-dom and ux-channel.
+
 ### Security — the player strips script from wire HTML and `set_attr`
 
 `injectHtml` parsed `html` with `innerHTML` on a live-document `<div>`, so

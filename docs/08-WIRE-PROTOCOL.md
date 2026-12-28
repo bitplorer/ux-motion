@@ -48,7 +48,7 @@ Clears queue and running animations.
 |---|---|
 | `morph` | `target`, `html`, `morph: "idiomorph"` |
 | `remove` | `target` |
-| `set_attr` | `target`, `attrs` object |
+| `set_attr` | `target`, `attrs` object of texts, numbers, booleans or `null` ([what the last two do](05-PLAYER-CONTRACT.md#classic-ops-in-the-same-player)) |
 | `noop` | `meta: { as: "update", empty: true }` |
 
 ## When html becomes a string
