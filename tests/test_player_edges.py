@@ -264,8 +264,8 @@ class BooleanAttrTests(unittest.TestCase):
             self.assertEqual(self._patched(before, dict.fromkeys(before, value)), {})
 
     def test_true_sets_it_empty_and_other_values_are_text(self) -> None:
-        got = self._patched({}, {"disabled": True, "tabindex": 0, "title": "false"})
-        self.assertEqual(got, {"disabled": "", "tabindex": "0", "title": "false"})
+        got = self._patched({}, {"disabled": True, "constructor": True, "tabindex": 0, "title": "false"})
+        self.assertEqual(got, {"disabled": "", "constructor": "", "tabindex": "0", "title": "false"})
 
     def test_none_takes_off_an_attribute_with_words(self) -> None:
         before = {"aria-expanded": "true", "translate": "no"}

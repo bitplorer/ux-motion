@@ -512,8 +512,8 @@
     if (value == null) return null;
     if (typeof value !== "boolean") return String(value);
     if (/^(aria|data)-/i.test(name)) return String(value);
-    var words = BOOLEAN_WORDS[name.toLowerCase()];
-    if (words) return words[value ? 0 : 1];
+    name = name.toLowerCase();
+    if (BOOLEAN_WORDS.hasOwnProperty(name)) return BOOLEAN_WORDS[name][value ? 0 : 1];
     return value ? "" : null;
   }
 
