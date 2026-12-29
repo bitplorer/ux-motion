@@ -32,6 +32,24 @@
     }
   }
 
+  // In a <form>, a field named "children" hides form.children: read and write
+  // through the prototype, for elements that wire HTML may have made.
+  function nativeRead(type, name, node) {
+    return Object.getOwnPropertyDescriptor(type.prototype, name).get.call(node);
+  }
+
+  function setAttr(el, name, value) {
+    global.Element.prototype.setAttribute.call(el, name, value);
+  }
+
+  function removeAttr(el, name) {
+    global.Element.prototype.removeAttribute.call(el, name);
+  }
+
+  function setChildren(el, nodeOrText) {
+    global.Element.prototype.replaceChildren.call(el, nodeOrText);
+  }
+
   function morphD(recipe, side) {
     var block = recipe && recipe.morph && recipe.morph.d;
     if (!block) return null;
@@ -42,9 +60,9 @@
 
   function commitMorphD(el, recipe) {
     var block = recipe && recipe.morph && recipe.morph.d;
-    if (!el || !block || typeof block.to !== "string" || !el.setAttribute) return;
+    if (!el || !block || typeof block.to !== "string") return;
     try {
-      el.setAttribute("d", block.to);
+      setAttr(el, "d", block.to);
     } catch (e) {}
   }
 
@@ -301,9 +319,8 @@
       }
       if (!el) return;
       if (item.role === "enter") {
-        el.hidden = false;
-        el.removeAttribute("hidden");
-        el.removeAttribute("aria-hidden");
+        removeAttr(el, "hidden");
+        removeAttr(el, "aria-hidden");
       }
       mark(el, item.role, item.role !== "exit");
       var armedItem = armEl(el, item.recipe, key, reduced);
@@ -320,8 +337,8 @@
     var p = clamp01(progress);
     var span = tape.span || 0;
     var t = span ? p * span : 0;
-    if (tape.host && tape.host.setAttribute) {
-      tape.host.setAttribute("data-uxm-progress", p.toFixed(3));
+    if (tape.host) {
+      setAttr(tape.host, "data-uxm-progress", p.toFixed(3));
     }
     (tape.items || []).forEach(function (item) {
       if (item.anim) {
@@ -450,19 +467,19 @@
 
   function mark(el, role, present) {
     if (!el) return;
-    el.setAttribute("data-uxm-role", role === "layout" ? "stay" : role);
-    el.setAttribute("data-uxm-present", present ? "1" : "0");
+    setAttr(el, "data-uxm-role", role === "layout" ? "stay" : role);
+    setAttr(el, "data-uxm-present", present ? "1" : "0");
   }
 
   function applyAfter(el, after) {
     if (!el) return;
     if (after === "remove") {
-      if (el.parentNode) el.parentNode.removeChild(el);
+      global.Element.prototype.remove.call(el);
       return;
     }
     if (after === "hide") {
-      el.hidden = true;
-      el.setAttribute("aria-hidden", "true");
+      setAttr(el, "hidden", "");
+      setAttr(el, "aria-hidden", "true");
     }
   }
 
@@ -476,8 +493,8 @@
     // <img name="createElement"> would shadow document.createElement (DOM clobbering).
     // document exposes only name on form/img and id on an img that has a name
     // (embed/iframe/object are stripped).
-    var tag = el.tagName.toUpperCase();
-    var named = name === "name" ? tag === "FORM" || tag === "IMG" : name === "id" && tag === "IMG" && el.hasAttribute("name");
+    var tag = nativeRead(global.Element, "tagName", el).toUpperCase();
+    var named = name === "name" ? tag === "FORM" || tag === "IMG" : name === "id" && tag === "IMG" && global.Element.prototype.hasAttribute.call(el, "name");
     if (named && String(value) in document) return false;
     // Browsers skip whitespace and control characters inside a scheme ("java\tscript:").
     var v = String(value).replace(/[\u0000- ]/g, "");
@@ -517,20 +534,22 @@
     return value ? "" : null;
   }
 
-  function stripUnsafe(root) {
-    var kids = root.children;
-    for (var i = kids.length - 1; i >= 0; i--) {
-      var el = kids[i];
-      if (UNSAFE_TAGS[el.tagName.toUpperCase()]) {
-        root.removeChild(el);
-        continue;
+  function stripUnsafe(fragment) {
+    fragment.querySelectorAll("*").forEach(function (el) {
+      if (UNSAFE_TAGS[nativeRead(global.Element, "tagName", el).toUpperCase()]) {
+        global.Element.prototype.remove.call(el);
+        return;
       }
-      for (var j = el.attributes.length - 1; j >= 0; j--) {
-        var a = el.attributes[j];
-        if (!allowAttr(a.name, a.value, el)) el.removeAttribute(a.name);
+      var attrs = nativeRead(global.Element, "attributes", el);
+      for (var j = attrs.length - 1; j >= 0; j--) {
+        if (!allowAttr(attrs[j].name, attrs[j].value, el)) removeAttr(el, attrs[j].name);
       }
-      stripUnsafe(el);
-    }
+    });
+  }
+
+  function replaceHost(host, incoming) {
+    if (nativeRead(global.Node, "parentNode", host)) global.Element.prototype.replaceWith.call(host, incoming);
+    else setChildren(host, incoming);
   }
 
   function injectHtml(host, html) {
@@ -541,10 +560,12 @@
     stripUnsafe(tpl.content);
     var incoming = tpl.content.firstElementChild;
     if (!incoming) {
-      host.textContent = tpl.content.textContent;
+      setChildren(host, tpl.content.textContent);
       return host;
     }
-    incoming.setAttribute("data-uxm-incoming", "1");
+    setAttr(incoming, "data-uxm-incoming", "1");
+    var hostId = nativeRead(global.Element, "id", host);
+    var sameId = hostId && nativeRead(global.Element, "id", incoming) === hostId;
     // Prefer Idiomorph so matching ids (img-{sku}) keep decoded bitmaps.
     // Scope: only when the incoming root is the same node as the live host.
     // Idiomorph's id map is the old host + its pantry — it does not steal
@@ -552,9 +573,7 @@
     if (
       global.Idiomorph &&
       typeof global.Idiomorph.morph === "function" &&
-      incoming.id &&
-      host.id &&
-      incoming.id === host.id
+      sameId
     ) {
       try {
         global.Idiomorph.morph(host, incoming, {
@@ -573,27 +592,17 @@
           active &&
           active !== document.body &&
           active !== document.documentElement &&
-          (active === host || (host.contains && host.contains(active)));
+          global.Node.prototype.contains.call(host, active);
         if (focusInside) return host;
-        if (host.parentNode) {
-          host.parentNode.replaceChild(incoming, host);
-          return incoming;
-        }
-        host.innerHTML = "";
-        host.appendChild(incoming);
+        replaceHost(host, incoming);
         return incoming;
       }
       // Tag-name change replaces the node. Never animate a detached host.
-      if (host.isConnected) return host;
-      var live = host.id ? document.getElementById(host.id) : null;
-      return live || incoming;
+      if (nativeRead(global.Node, "isConnected", host)) return host;
+      return document.getElementById(hostId) || incoming;
     }
-    if (incoming.id && host.id && incoming.id === host.id && host.parentNode) {
-      host.parentNode.replaceChild(incoming, host);
-      return incoming;
-    }
-    host.innerHTML = "";
-    host.appendChild(incoming);
+    if (sameId) replaceHost(host, incoming);
+    else setChildren(host, incoming);
     return incoming;
   }
 
@@ -615,8 +624,7 @@
     var recipe = node.recipe || { duration: 320, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "both" };
     mark(leave, "share-leave", false);
     mark(arrive, "share-arrive", true);
-    arrive.hidden = false;
-    arrive.removeAttribute("hidden");
+    removeAttr(arrive, "hidden");
     var inv = {
       from: { x: dx, y: dy, scale: (sx + sy) / 2, opacity: 1 },
       to: { x: 0, y: 0, scale: 1, opacity: 1 },
@@ -656,15 +664,14 @@
     }
     if (!el) return Promise.resolve();
     if (node.role === "enter") {
-      el.hidden = false;
-      el.removeAttribute("hidden");
-      el.removeAttribute("aria-hidden");
+      removeAttr(el, "hidden");
+      removeAttr(el, "aria-hidden");
     }
     mark(el, node.role, node.role !== "exit");
     return animateEl(el, node.recipe, node.target, reduced).then(function () {
       if (node.role === "exit") applyAfter(el, node.after || "remove");
       else {
-        el.removeAttribute("data-uxm-incoming");
+        removeAttr(el, "data-uxm-incoming");
         mark(el, node.role, true);
       }
     });
@@ -747,9 +754,7 @@
     if (!child) return Promise.resolve();
     var host = q(node.target) || document.documentElement;
     var planId = (ctx && ctx.planId) || ("bind:" + node.target);
-    if (host.setAttribute) {
-      host.setAttribute("data-uxm-bind", node.input || "scroll");
-    }
+    setAttr(host, "data-uxm-bind", node.input || "scroll");
     if (node.input === "scroll" || node.input === "progress") {
       releaseTape(planId);
       var items = [];
@@ -901,25 +906,25 @@
     }
     if (op.op === "remove" && op.target) {
       applyAll(op.target, function (rm) {
-        if (rm.parentNode) rm.parentNode.removeChild(rm);
+        global.Element.prototype.remove.call(rm);
       });
       return Promise.resolve();
     }
     if (op.op === "set_attr" && op.target && op.attrs) {
       applyAll(op.target, function (sa) {
         // An existing <animate> / <object> turns any attribute into a script URL.
-        if (UNSAFE_TAGS[sa.tagName.toUpperCase()]) return;
+        if (UNSAFE_TAGS[nativeRead(global.Element, "tagName", sa).toUpperCase()]) return;
         Object.keys(op.attrs).forEach(function (k) {
           var v = attrText(k, op.attrs[k]);
           if (!allowAttr(k, v === null ? "" : v, sa)) return;
-          if (v === null) sa.removeAttribute(k);
-          else sa.setAttribute(k, v);
+          if (v === null) removeAttr(sa, k);
+          else setAttr(sa, k, v);
         });
       });
     }
     if (op.op === "set_text" && op.target) {
       applyAll(op.target, function (st) {
-        st.textContent = op.text || "";
+        setChildren(st, op.text || "");
       });
     }
     return Promise.resolve();

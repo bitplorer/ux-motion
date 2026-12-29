@@ -11,6 +11,12 @@ The **plan IR** uses a separate major (`IR_VERSION` / plan field `v`). See `docs
 
 - **Deps:** optional `ux-dom` extra pinned to a ux-dom commit (F-14). CI installs it and fails on any skipped test, so the tests that render through ux-dom always run. A second job runs without ux-dom (#18).
 
+### Security — the names of form fields do not affect the player
+
+The player read an element's own properties, and in a `<form>` a field can
+hide one of them. The script filter now sees every element and attribute, and
+an update of a form works whatever its fields are called.
+
 ### Fixed — `set_attr` with `False` or `None` removes the attribute
 
 The player wrote every value as text: `disabled: False` became

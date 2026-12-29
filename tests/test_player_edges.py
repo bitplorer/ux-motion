@@ -250,6 +250,26 @@ class ScriptPayloadTests(unittest.TestCase):
         self.assertEqual(self.got["anim"], {"id": "anim"})
 
 
+class FormFieldNameTests(unittest.TestCase):
+    """The name of a form field never decides what the player sees of the form."""
+
+    def test_a_form_is_filtered_and_updated_whatever_its_fields_are_called(self) -> None:
+        names = [
+            "attributes", "children", "firstElementChild", "hasAttribute", "id", "innerHTML", "parentNode",
+            "querySelectorAll", "remove", "removeAttribute", "removeChild", "setAttribute", "tagName",
+        ]
+        forms = [[], *([name] for name in names), names]
+        for fields, got in zip(forms, _node_player({"probe": "form", "forms": forms}), strict=True):
+            with self.subTest(fields=fields):
+                form, *inside = got["form"]
+                self.assertEqual({**form["attrs"], "data-uxm-incoming": "1"}, form["attrs"])
+                self.assertEqual({k: form["attrs"].get(k) for k in ("class", "title", "onclick")},
+                                 {"class": "new", "title": "t", "onclick": None})
+                self.assertEqual([n["tag"] for n in inside], ["input"] * len(fields) + ["img"])
+                self.assertEqual(inside[-1]["attrs"], {"src": "x.png"})
+                self.assertEqual(got["left"], 0)
+
+
 class BooleanAttrTests(unittest.TestCase):
     """``set_attr`` with True, False and None gives what ux-dom and ux-channel give."""
 
