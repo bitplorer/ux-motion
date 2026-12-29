@@ -1,7 +1,8 @@
 "use strict";
 
 /* Node DOM shim for the packaged player. No dependencies.
-   stdin: {"probe":"duration","plans":{...}}, {"probe":"morph"}, {"probe":"xss"}
+   stdin: {"probe":"duration","plans":{...}}, {"probe":"morph"}, {"probe":"xss"},
+   {"probe":"form","forms":[[field name, ...], ...]}
    or {"probe":"set_attr","before":{...},"attrs":{...}}
    stdout: one JSON object. */
 
@@ -13,10 +14,10 @@ const currentTimes = [];
 const errors = [];
 
 function Element(tag) {
-  this.tagName = String(tag || "div").toUpperCase();
+  this._tag = String(tag || "div").toUpperCase();
   this.attrs = {};
-  this.children = [];
-  this.parentNode = null;
+  this._kids = [];
+  this._parent = null;
   this.style = {};
   this.hidden = false;
   this._value = "";
@@ -38,6 +39,23 @@ Element.prototype.hasAttribute = function (name) {
 Element.prototype.removeAttribute = function (name) {
   delete this.attrs[name];
 };
+
+// Getters on the prototype, as in a browser. The shim itself reads _tag, _kids and _parent.
+[["tagName", "_tag"], ["children", "_kids"], ["parentNode", "_parent"]].forEach(function (pair) {
+  Object.defineProperty(Element.prototype, pair[0], {
+    get: function () {
+      return this[pair[1]];
+    },
+  });
+});
+
+// A field of a <form> hides the property of the form that has its name.
+function exposeFields(form) {
+  walk(form, function (field) {
+    var name = field.attrs.name;
+    if (name) Object.defineProperty(form, name, { value: field, configurable: true });
+  });
+}
 
 Object.defineProperty(Element.prototype, "id", {
   get: function () {
@@ -61,17 +79,17 @@ Element.prototype.contains = function (node) {
   var current = node;
   while (current) {
     if (current === this) return true;
-    current = current.parentNode;
+    current = current._parent;
   }
   return false;
 };
 
 Element.prototype.closest = function (sel) {
   var current = this;
-  while (current && current.tagName) {
+  while (current && current._tag) {
     if (sel.charAt(0) === "#" && current.id === sel.slice(1)) return current;
-    if (current.tagName.toLowerCase() === sel.toLowerCase()) return current;
-    current = current.parentNode;
+    if (current._tag.toLowerCase() === sel.toLowerCase()) return current;
+    current = current._parent;
   }
   return null;
 };
@@ -83,35 +101,56 @@ function dropFocusUnder(node) {
 }
 
 Element.prototype.appendChild = function (child) {
-  if (child.parentNode) child.parentNode.removeChild(child);
-  this.children.push(child);
-  child.parentNode = this;
+  if (child._parent) Element.prototype.removeChild.call(child._parent, child);
+  this._kids.push(child);
+  child._parent = this;
   return child;
 };
 
 Element.prototype.removeChild = function (child) {
-  var index = this.children.indexOf(child);
+  var index = this._kids.indexOf(child);
   if (index < 0) throw new Error("removeChild: not a child");
-  this.children.splice(index, 1);
+  this._kids.splice(index, 1);
   dropFocusUnder(child);
-  child.parentNode = null;
+  child._parent = null;
   return child;
 };
 
 Element.prototype.replaceChild = function (next, old) {
-  var index = this.children.indexOf(old);
+  var index = this._kids.indexOf(old);
   if (index < 0) throw new Error("replaceChild: not a child");
-  if (next.parentNode) next.parentNode.removeChild(next);
-  this.children[index] = next;
-  next.parentNode = this;
+  if (next._parent) Element.prototype.removeChild.call(next._parent, next);
+  this._kids[index] = next;
+  next._parent = this;
   dropFocusUnder(old);
-  old.parentNode = null;
+  old._parent = null;
   return old;
+};
+
+Element.prototype.remove = function () {
+  if (this._parent) Element.prototype.removeChild.call(this._parent, this);
+};
+
+Element.prototype.replaceWith = function (next) {
+  Element.prototype.replaceChild.call(this._parent, next, this);
+};
+
+Element.prototype.replaceChildren = function (next) {
+  while (this._kids.length) Element.prototype.removeChild.call(this, this._kids[0]);
+  if (next instanceof Element) Element.prototype.appendChild.call(this, next);
+};
+
+Element.prototype.querySelectorAll = function () {
+  var all = [];
+  walk(this, function (node) {
+    all.push(node);
+  });
+  return all;
 };
 
 Object.defineProperty(Element.prototype, "firstElementChild", {
   get: function () {
-    return this.children[0] || null;
+    return this._kids[0] || null;
   },
 });
 
@@ -120,7 +159,7 @@ Object.defineProperty(Element.prototype, "isConnected", {
     var current = this;
     while (current) {
       if (current === document.documentElement || current === document.body) return true;
-      current = current.parentNode;
+      current = current._parent;
     }
     return false;
   },
@@ -174,14 +213,14 @@ function parseAttrs(raw, el) {
 
 function parseHTML(html) {
   var roots = [];
-  var stack = [{ children: roots, parentNode: null, tagName: "" }];
+  var stack = [{ _kids: roots, _tag: "" }];
   var re = /<!--[\s\S]*?-->|<\/([a-zA-Z0-9]+)\s*>|<([a-zA-Z0-9]+)([^>]*?)(\/?)>|([^<]+)/g;
   var match;
   while ((match = re.exec(String(html)))) {
     if (match[0].indexOf("<!--") === 0) continue;
     if (match[1]) {
       var close = match[1].toLowerCase();
-      while (stack.length > 1 && stack[stack.length - 1].tagName.toLowerCase() !== close) stack.pop();
+      while (stack.length > 1 && stack[stack.length - 1]._tag.toLowerCase() !== close) stack.pop();
       if (stack.length > 1) stack.pop();
       continue;
     }
@@ -189,8 +228,8 @@ function parseHTML(html) {
       var el = new Element(match[2]);
       parseAttrs(match[3] || "", el);
       var parent = stack[stack.length - 1];
-      parent.children.push(el);
-      el.parentNode = parent.tagName ? parent : null;
+      parent._kids.push(el);
+      el._parent = parent._tag ? parent : null;
       var selfClose = !!match[4] || !!VOID[match[2].toLowerCase()];
       if (!selfClose) stack.push(el);
       continue;
@@ -201,23 +240,26 @@ function parseHTML(html) {
 
 Object.defineProperty(Element.prototype, "innerHTML", {
   get: function () {
-    return this.children
+    return this._kids
       .map(function (child) {
-        return "<" + child.tagName.toLowerCase() + ">";
+        return "<" + child._tag.toLowerCase() + ">";
       })
       .join("");
   },
   set: function (html) {
-    this.children.forEach(function (child) {
-      child.parentNode = null;
+    this._kids.forEach(function (child) {
+      child._parent = null;
     });
     dropFocusUnder(this);
-    this.children = [];
+    this._kids = [];
     var parsed = parseHTML(html);
     for (var i = 0; i < parsed.length; i++) this.appendChild(parsed[i]);
+    walk(this, function (node) {
+      if (node._tag === "FORM") exposeFields(node);
+    });
     // A live-document parse fires handlers (img onerror) even when detached;
     // a <template> parse is inert.
-    if (this.tagName !== "TEMPLATE") walk(this, recordLiveScript);
+    if (this._tag !== "TEMPLATE") walk(this, recordLiveScript);
   },
 });
 
@@ -233,15 +275,15 @@ Object.defineProperty(Element.prototype, "attributes", {
 // Stand-in DocumentFragment: a template's content is the template itself here.
 Object.defineProperty(Element.prototype, "content", {
   get: function () {
-    return this.tagName === "TEMPLATE" ? this : undefined;
+    return this._tag === "TEMPLATE" ? this : undefined;
   },
 });
 
 const ranScript = [];
 
 function scriptRisk(node) {
-  if (node.tagName === "SCRIPT") return "<script>";
-  return node.attributes
+  if (node._tag === "SCRIPT") return "<script>";
+  return Object.getOwnPropertyDescriptor(Element.prototype, "attributes").get.call(node)
     .filter(function (a) {
       return /^on/i.test(a.name) || /^\s*javascript:/i.test(a.value);
     })
@@ -254,15 +296,15 @@ function scriptRisk(node) {
 function recordLiveScript(node) {
   // innerHTML never runs <script>; handlers on parsed elements do. A
   // javascript: href only runs on click, so counting it over-reports (safe side).
-  var risk = node.tagName === "SCRIPT" ? "" : scriptRisk(node);
+  var risk = node._tag === "SCRIPT" ? "" : scriptRisk(node);
   if (risk) ranScript.push(risk);
 }
 
 function walk(node, visit) {
-  if (!node || !node.children) return;
-  for (var i = 0; i < node.children.length; i++) {
-    visit(node.children[i]);
-    walk(node.children[i], visit);
+  if (!node || !node._kids) return;
+  for (var i = 0; i < node._kids.length; i++) {
+    visit(node._kids[i]);
+    walk(node._kids[i], visit);
   }
 }
 
@@ -272,14 +314,14 @@ function queryAll(root, sel) {
   var cls = sel.charAt(0) === "." ? sel.slice(1) : null;
   walk(root, function (node) {
     if (id) {
-      if (node.id === id) found.push(node);
+      if (node.attrs.id === id) found.push(node);
       return;
     }
     if (cls) {
       if ((node.attrs.class || "") === cls) found.push(node);
       return;
     }
-    if (node.tagName.toLowerCase() === sel.toLowerCase()) found.push(node);
+    if (node._tag.toLowerCase() === sel.toLowerCase()) found.push(node);
   });
   return found;
 }
@@ -345,6 +387,7 @@ console.error = function () {
 
 global.window = global;
 global.document = document;
+global.Node = global.Element = Element;
 global.CustomEvent = function CustomEvent(type, init) {
   this.type = type;
   this.detail = init && init.detail;
@@ -437,8 +480,8 @@ function morphOnce(focused) {
 
 function snapshot(node) {
   var out = [];
-  walk({ children: [node] }, function (n) {
-    out.push({ tag: n.tagName.toLowerCase(), attrs: n.attrs });
+  walk({ _kids: [node] }, function (n) {
+    out.push({ tag: n._tag.toLowerCase(), attrs: n.attrs });
   });
   return out;
 }
@@ -497,6 +540,24 @@ function xssOnce() {
   };
 }
 
+// A form whose fields have the names of the properties that the player reads.
+function formOnce(names) {
+  global.Idiomorph = undefined;
+  var fields = names.map(function (name) {
+    return '<input name="' + name + '">';
+  });
+  var form =
+    '<form id="f" class="new" onclick="alert(1)">' + fields.join("") +
+    '<script>alert(2)</script><img src="x.png" onerror="alert(3)"></form>';
+  mount("form", "f");
+  UxMotion.applyOp({ op: "morph", target: "#f", html: form });
+  UxMotion.applyOp({ op: "morph", target: "#f", html: form });
+  UxMotion.applyOp({ op: "set_attr", target: "#f", attrs: { title: "t", onclick: "alert(4)" } });
+  var got = snapshot(queryAll(body, "form")[0]);
+  UxMotion.applyOp({ op: "remove", target: "#f" });
+  return { form: got, left: queryAll(body, "form").length };
+}
+
 function setAttrOnce(before, attrs) {
   var el = mount("button", "b");
   Object.keys(before).forEach(function (name) {
@@ -521,6 +582,8 @@ async function main() {
     result = { focused: morphOnce(true), unfocused: morphOnce(false) };
   } else if (req.probe === "xss") {
     result = xssOnce();
+  } else if (req.probe === "form") {
+    result = req.forms.map(formOnce);
   } else if (req.probe === "set_attr") {
     result = setAttrOnce(req.before, req.attrs);
   } else {
