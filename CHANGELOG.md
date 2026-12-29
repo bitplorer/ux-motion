@@ -19,6 +19,12 @@ The player wrote every value as text: `disabled: False` became
 `autocomplete` and the others in docs/05-PLAYER-CONTRACT.md a boolean writes
 its word, as in ux-dom and ux-channel.
 
+### Security — `stamp()` keeps the first tag whole
+
+`stamp()` writes `data-uxm-id` right after the tag name, so it never cuts an
+attribute value in two, and an id already in the tag does not win over it.
+The docs of `region()` say that `body` is trusted HTML.
+
 ### Security — the player strips script from wire HTML and `set_attr`
 
 `injectHtml` parsed `html` with `innerHTML` on a live-document `<div>`, so
