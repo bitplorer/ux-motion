@@ -320,7 +320,7 @@ shop.view()   # original callable
 
 ```python
 stamp(html: str, uid: str) -> str     # inject data-uxm-id (escaped)
-region(uid, body="", *, cls="", tag="div") -> str
+region(uid, body="", *, cls="", tag="div") -> str     # body is trusted HTML, not escaped
 Presence().mark(uid) / .drop(uid) / .is_present(uid) / .clear() / .all()
 ```
 

@@ -23,6 +23,7 @@
     "stdlib": [
      "__future__",
      "html",
+     "re",
      "typing"
     ]
    },
@@ -81,7 +82,7 @@
     "public": true
    },
    "region": {
-    "doc": "A presence host with a stable id.",
+    "doc": "A presence host with a stable id. ``body`` is HTML and is not escaped: never pass a visitor's text.",
     "kind": "function",
     "public": true,
     "signature": "(uid: str, body: str='', *, cls: str='', tag: str='div') -> str"

@@ -2,27 +2,25 @@
 
 from __future__ import annotations
 
+import re
 from html import escape
 from typing import Iterable
+
+# Up to the end of the first tag name, past text and comments.
+_TAG_NAME = re.compile(r"(?:<!--.*?-->|[^<]|<(?![a-zA-Z]))*+<[a-zA-Z][^\s/>]*", re.DOTALL)
 
 
 def stamp(html: str, uid: str) -> str:
     """Inject data-uxm-id onto the first open tag."""
-    safe = escape(uid, quote=True)
-    marker = f' data-uxm-id="{safe}"'
-    if not html or "<" not in html:
+    start = _TAG_NAME.match(html)
+    if start is None:
         return html
-    i = html.find(">")
-    if i < 0:
-        return html
-    # self-closing or normal
-    if html[i - 1] == "/":
-        return html[: i - 1] + marker + html[i - 1 :]
-    return html[:i] + marker + html[i:]
+    i = start.end()
+    return f'{html[:i]} data-uxm-id="{escape(uid, quote=True)}"{html[i:]}'
 
 
 def region(uid: str, body: str = "", *, cls: str = "", tag: str = "div") -> str:
-    """A presence host with a stable id."""
+    """A presence host with a stable id. ``body`` is HTML and is not escaped: never pass a visitor's text."""
     safe_id = escape(uid, quote=True)
     safe_cls = escape(cls, quote=True) if cls else ""
     class_attr = f' class="{safe_cls}"' if safe_cls else ""
