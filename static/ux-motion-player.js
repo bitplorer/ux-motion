@@ -488,6 +488,35 @@
     return !/^(javascript|vbscript|data):/i.test(v);
   }
 
+  // The words of true and false. On any other attribute, being there is what counts.
+  // A test compares this table (JSON) with the one of ux-dom.
+  var BOOLEAN_WORDS = {
+    "autocapitalize": ["on", "off"],
+    "autocomplete": ["on", "off"],
+    "autocorrect": ["on", "off"],
+    "contenteditable": ["true", "false"],
+    "draggable": ["true", "false"],
+    "focusable": ["true", "false"],
+    "hx-boost": ["true", "false"],
+    "hx-history": ["true", "false"],
+    "hx-push-url": ["true", "false"],
+    "hx-replace-url": ["true", "false"],
+    "hx-validate": ["true", "false"],
+    "spellcheck": ["true", "false"],
+    "translate": ["yes", "no"],
+    "writingsuggestions": ["true", "false"]
+  };
+
+  // The text to write, or null to remove the attribute.
+  function attrText(name, value) {
+    if (value == null) return null;
+    if (typeof value !== "boolean") return String(value);
+    if (/^(aria|data)-/i.test(name)) return String(value);
+    name = name.toLowerCase();
+    if (BOOLEAN_WORDS.hasOwnProperty(name)) return BOOLEAN_WORDS[name][value ? 0 : 1];
+    return value ? "" : null;
+  }
+
   function stripUnsafe(root) {
     var kids = root.children;
     for (var i = kids.length - 1; i >= 0; i--) {
@@ -881,8 +910,10 @@
         // An existing <animate> / <object> turns any attribute into a script URL.
         if (UNSAFE_TAGS[sa.tagName.toUpperCase()]) return;
         Object.keys(op.attrs).forEach(function (k) {
-          var v = String(op.attrs[k]);
-          if (allowAttr(k, v, sa)) sa.setAttribute(k, v);
+          var v = attrText(k, op.attrs[k]);
+          if (!allowAttr(k, v === null ? "" : v, sa)) return;
+          if (v === null) sa.removeAttribute(k);
+          else sa.setAttribute(k, v);
         });
       });
     }
