@@ -6,8 +6,12 @@ import re
 from html import escape
 from typing import Iterable
 
-# Up to the end of the first tag name, past text and comments.
-_TAG_NAME = re.compile(r"(?:<!--.*?-->|[^<]|<(?![a-zA-Z]))*+<[a-zA-Z][^\s/>]*", re.DOTALL)
+# Up to the end of the first tag name, past text and what a browser reads as a
+# comment. An unclosed comment runs to the end, so no part is read twice.
+_TAG_NAME = re.compile(
+    r"(?:<!--(?:-?>|.*?(?:--!?>|\Z))|<[!?/][^>]*|[^<]|<(?![a-zA-Z]))*+<[a-zA-Z][^\s/>]*",
+    re.DOTALL,
+)
 
 
 def stamp(html: str, uid: str) -> str:
