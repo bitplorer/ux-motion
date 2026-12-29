@@ -166,7 +166,7 @@ class TestSoft2PlayerSource(unittest.TestCase):
         self.assertIn("morph.d", js)
         self.assertIn("out.d =", js)
         self.assertIn("commitMorphD(", js)
-        self.assertIn('el.setAttribute("d"', js)
+        self.assertIn('setAttr(el, "d"', js)
 
     def test_offset_path_along_kept(self) -> None:
         js = self._player()
