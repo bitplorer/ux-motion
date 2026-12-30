@@ -30,7 +30,7 @@ dependencies = []
 
 [project.optional-dependencies]
 # Render peer. Pinned so CI runs the ux-dom face and render tests (F-14).
-ux-dom = ["ux-dom @ git+https://github.com/bitplorer/ux-dom.git@3321297b1db2caed5a52652efa3e0025451a6ad9"]
+ux-dom = ["ux-dom @ git+https://github.com/bitplorer/ux-dom.git@0b1ccf8c95c8ed206bd2a891033ddb709ab6a059"]
 
 [project.urls]
 Homepage = "https://github.com/bitplorer/ux-motion"
