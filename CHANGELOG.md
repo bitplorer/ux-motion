@@ -13,6 +13,7 @@ The **plan IR** uses a separate major (`IR_VERSION` / plan field `v`). See `docs
 
 - `.leave(...)` on elements inside and outside of an open dialog: only the copies of those inside are over the dialog.
 - A copy has only elements with plain names. Any other becomes a `div`.
+- The error for a missing ux-dom names its GitHub address, because ux-dom is not on PyPI yet.
 
 ## 1.4.0
 
