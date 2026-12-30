@@ -9,6 +9,8 @@ The **plan IR** uses a separate major (`IR_VERSION` / plan field `v`). See `docs
 
 ## Unreleased
 
+- The error for a missing ux-dom names its GitHub address, because ux-dom is not on PyPI yet.
+
 ## 1.4.0
 
 ### Added — `move` and `leave`

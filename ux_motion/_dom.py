@@ -20,7 +20,7 @@ def motion_tag(scene: Any) -> Any:
         from ux_dom.dom import Component, script
     except ImportError as exc:
         raise ImportError(
-            "Scene.tag() requires ux-dom (pip install ux-dom). "
+            'Scene.tag() requires ux-dom (pip install "ux-dom @ git+https://github.com/bitplorer/ux-dom.git"). '
             "Scene.__render__ still works without it."
         ) from exc
 
