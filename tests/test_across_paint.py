@@ -145,6 +145,22 @@ CASES: dict[str, tuple[str, list[Any], Any]] = {
         [LEAVE, LEAVE],
         [True, True, False],
     ),
+    "one from a dialog and one from under it": (
+        """main.innerHTML = list("a", "b") + `<dialog id="d"><p id="panel">in it</p></dialog>`; $("#d").showModal();
+        await answer(plan[0], () => { $("#a").remove(); $("#panel").remove(); });
+        return ghosts().map((box) => [box.textContent, box.matches(":popover-open")])""",
+        [LEAVE],
+        [["a", False], ["in it", True]],
+    ),
+    "a script with a prefix is no part of the copy": (
+        """main.innerHTML = `<div id="panel"><svg></svg>text</div>`; window.runs = 0;
+        const script = document.createElementNS("http://www.w3.org/2000/svg", "x:script");
+        script.textContent = "window.runs++"; $("#panel svg").append(script);
+        await answer(plan[0], () => $("#panel").remove());
+        return [window.runs, ghosts()[0].querySelectorAll("svg *").length]""",
+        [LEAVE],
+        [1, 0],
+    ),
     "a plan that starts late shows nothing that is long gone": (
         """main.innerHTML = list("a", "b") + "<p id=new></p>";
         UxMotion.applyOps(plan[0]);

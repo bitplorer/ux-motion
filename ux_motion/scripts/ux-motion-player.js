@@ -798,11 +798,12 @@
 
   // Only the look of an element, built anew: a clone would also be the same custom element, with its shadow root.
   function deadCopy(el, hidden) {
-    var tag = nativeRead(global.Element, "tagName", el).toUpperCase();
+    var name = nativeRead(global.Element, "localName", el); // without a prefix: <x:script> is a script too
+    var tag = name.toUpperCase();
     if (NOT_COPIED.test(tag) || hidden.has(el)) return null;
     var space = nativeRead(global.Element, "namespaceURI", el);
     var svg = space === "http://www.w3.org/2000/svg";
-    var copy = document.createElementNS(space, tag.indexOf("-") > 0 ? "div" : nativeRead(global.Element, "localName", el));
+    var copy = document.createElementNS(space, tag.indexOf("-") > 0 ? "div" : name);
     var typed = tag === "TEXTAREA";
     Array.from(nativeRead(global.Element, "attributes", el)).forEach(function (attr) {
       if (attr.name === "contenteditable") typed = true;
@@ -827,7 +828,6 @@
   // What the paint took away plays its exit as a dead copy over the page.
   function playLeave(node, reduced) {
     var seen = lookedAt(node);
-    var box = document.createElement("div");
     var copies = [];
     seen.rows.forEach(function (row) {
       if (document.getElementById(row.id)) return;
@@ -853,19 +853,25 @@
           cut.left - row.rect.left,
         ].join("px ") + "px)";
       }
-      box.appendChild(copy);
       copies.push({ el: copy, row: row });
     });
+    // What was over the page in an open dialog stays there. Anything else must not come over that dialog.
+    return Promise.all([false, true].map(function (top) {
+      return showCopies(node, reduced, seen.style, copies.filter(function (one) { return one.row.top === top; }), top);
+    }));
+  }
+
+  function showCopies(node, reduced, style, copies, top) {
     if (!copies.length) return Promise.resolve();
+    var box = document.createElement("div");
+    copies.forEach(function (one) { box.appendChild(one.el); });
     setAttr(box, "inert", "");
     setAttr(box, "aria-hidden", "true");
-    // What was over the page in an open dialog stays there. Anything else must not come over that dialog.
-    var top = copies.some(function (one) { return one.row.top; });
     if (top) setAttr(box, "popover", "manual");
     Object.assign(box.style, {
       position: "fixed", inset: "0 auto auto 0", width: "0", height: "0", margin: "0", padding: "0", border: "0",
       overflow: "visible", background: "none", pointerEvents: "none", zIndex: "2147483647",
-    }, seen.style);
+    }, style);
     // By a timer: a hidden tab does not finish its animations.
     var gone = new Promise(function (done) {
       setTimeout(function () {

@@ -9,6 +9,11 @@ The **plan IR** uses a separate major (`IR_VERSION` / plan field `v`). See `docs
 
 ## Unreleased
 
+### Fixed
+
+- `.leave(...)` on elements inside and outside of an open dialog: only the copies of those inside are over the dialog.
+- A copy leaves out an SVG script that was made with a namespace prefix (`x:script`).
+
 ## 1.4.0
 
 ### Added — `move` and `leave`
