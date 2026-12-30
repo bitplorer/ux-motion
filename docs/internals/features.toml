@@ -48,6 +48,14 @@ tests = [
 docs = ["docs/03-API-REFERENCE.md", "docs/04-COMPOSITION-SEMANTICS.md"]
 
 [[feature]]
+id = "across-a-paint"
+purpose = "move and leave: elements glide to their new place or fade out as a dead copy when an answer repaints the page."
+modules = ["ux_motion._api", "ux_motion._ir", "ux_motion._player"]
+symbols = ["ux_motion._api:Scene.move", "ux_motion._api:Scene.leave"]
+tests = ["tests/test_across_paint.py::PageTests::test_each_case"]
+docs = ["docs/02-IR-SPEC.md", "docs/05-PLAYER-CONTRACT.md"]
+
+[[feature]]
 id = "recipes-and-tokens"
 purpose = "Named Recipe families (fade, slide, scale, rise, blur) and specials (along, morph_d, springy) on design-system tokens."
 modules = ["ux_motion._recipes", "ux_motion._tokens"]

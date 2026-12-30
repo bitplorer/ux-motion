@@ -1,6 +1,6 @@
-/* ux-motion web.v1.3.0 player — vanilla JS, no framework.
+/* ux-motion web.v1.4.0 player — vanilla JS, no framework.
    Schedule contract: same as ux_motion.interpret.
-   Supports: presence, share (FLIP), bind (scroll/drag), score (multi-hop),
+   Supports: presence, share (FLIP), move and leave (across a paint), bind (scroll/drag), score (multi-hop),
    spring, offset-path, path d morph, reduce_tree swap. */
 (function (global) {
   "use strict";
@@ -11,6 +11,9 @@
   var scores = new Map(); // scoreId -> { nodes: Element[], resolve: fn }
   var shares = new Map(); // shareId -> first rect
   var tapes = new Map(); // planId -> live bind tape (Soft 1 scroll/progress)
+  var looks = new WeakMap(); // move or leave node -> what was there before the paint
+  var ghosts = new Map(); // a box over the page -> the copies in it of what left
+  var held = new WeakSet(); // elements that keep the end of an animation as inline style
 
   function prefersReduced() {
     return !!(global.matchMedia && global.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -113,6 +116,7 @@
       tapeIds.push(planId);
     });
     tapeIds.forEach(releaseTape);
+    Array.from(ghosts.keys()).forEach(dropGhost);
   }
 
   function clamp01(n) {
@@ -453,23 +457,40 @@
         fill: recipe.fill || "both",
       });
       running.set(key, anim);
+      // This comes after a newer animation took the key, if that one cancelled this.
+      var release = function () {
+        if (running.get(key) === anim) running.delete(key);
+      };
       return anim.finished.then(
         function () {
-          running.delete(key);
+          release();
           try {
-            anim.commitStyles();
-            anim.cancel();
+            settle(el, anim, recipe);
           } catch (e) {}
           commitMorphD(el, recipe);
         },
-        function () {
-          running.delete(key);
-        }
+        release
       );
     } catch (e) {
       commitMorphD(el, recipe);
       return Promise.resolve();
     }
+  }
+
+  // At rest nothing stays on the element: even translate(0) would hold its position: fixed children.
+  function settle(el, anim, recipe) {
+    var to = recipe.to || {};
+    var rest = !recipe.path && !to.x && !to.y && !to.rotate && !to.blur && !to.offset;
+    if (rest && (to.opacity == null || to.opacity === 1) && (to.scale == null || to.scale === 1)) {
+      anim.cancel();
+      if (held.delete(el)) {
+        el.style.opacity = el.style.transform = el.style.filter = "";
+      }
+      return;
+    }
+    anim.commitStyles();
+    held.add(el);
+    anim.cancel();
   }
 
   function mark(el, role, present) {
@@ -614,7 +635,7 @@
   }
 
   function rectOf(el) {
-    var r = el.getBoundingClientRect();
+    var r = global.Element.prototype.getBoundingClientRect.call(el);
     return { left: r.left, top: r.top, width: r.width, height: r.height };
   }
 
@@ -643,6 +664,228 @@
     return animateEl(arrive, inv, "share:" + node.id, reduced).then(function () {
       applyAfter(leave, "hide");
     });
+  }
+
+  function idOf(el) {
+    return nativeRead(global.Element, "id", el);
+  }
+
+  function eachNode(node, visit) {
+    if (!node) return;
+    visit(node);
+    (node.children || node.tracks || [node.child]).forEach(function (child) {
+      eachNode(child, visit);
+    });
+  }
+
+  // Before the paint, for "move" and "leave": it reads, and changes nothing.
+  function look(ops) {
+    (ops || []).forEach(function (op) {
+      var plan = op && String(op.op).indexOf("transition.") === 0 && op.plan;
+      if (!plan || (prefersReduced() && plan.reduced !== "honor")) return;
+      eachNode(plan.root, function (node) {
+        if ((node.kind !== "move" && node.kind !== "leave") || looks.has(node)) return;
+        // An older browser cannot say what is over the page: there, what leaves just goes.
+        if (node.kind === "leave" && !global.CSS.supports("selector(:popover-open)")) return;
+        var rows = [];
+        var clips = new Map();
+        qa(node.selector).forEach(function (el) {
+          if (!idOf(el)) return;
+          var row = { id: idOf(el), el: el, rect: rectOf(el) };
+          if (node.kind === "leave") {
+            row.shown = overlap(row.rect, clipOf(el, clips));
+            if (!row.shown || isHidden(el)) return;
+            row.hidden = new Set(Array.from(global.Element.prototype.querySelectorAll.call(el, "*")).filter(isHidden));
+            row.scroll = el.scrollTop;
+            row.top = !!global.Element.prototype.closest.call(el, ":modal, :popover-open");
+          }
+          rows.push(row);
+        });
+        looks.set(node, { rows: rows, style: node.kind === "leave" && rows.length ? inherited(rows[0].el) : {} });
+      });
+    });
+  }
+
+  // A plan that does not start with its answer would show something that is long gone.
+  function forget(ops) {
+    (ops || []).forEach(function (op) {
+      if (op && op.plan) eachNode(op.plan.root, function (node) {
+        looks.delete(node);
+      });
+    });
+  }
+
+  // What the page did not show, a copy must not show. Without checkVisibility (before 2024) there is no copy.
+  function isHidden(el) {
+    if (el instanceof global.SVGElement && el.ownerSVGElement) return false; // a gradient has no box of its own
+    var check = global.Element.prototype.checkVisibility;
+    if (check && check.call(el, { opacityProperty: true, visibilityProperty: true })) return false;
+    return global.getComputedStyle(el).display !== "contents";
+  }
+
+  function overlap(a, b) {
+    var left = Math.max(a.left, b.left);
+    var top = Math.max(a.top, b.top);
+    var width = Math.min(a.left + a.width, b.left + b.width) - left;
+    var height = Math.min(a.top + a.height, b.top + b.height) - top;
+    return width > 0 && height > 0 ? { left: left, top: top, width: width, height: height } : null;
+  }
+
+  // Where an element can be seen: in the window, and in each parent that cuts off or scrolls what is in it.
+  function clipOf(el, clips) {
+    var parent = nativeRead(global.Node, "parentElement", el);
+    var free = global.getComputedStyle(el).position === "fixed" || global.Element.prototype.matches.call(el, ":modal, :popover-open");
+    if (free || !parent) return { left: 0, top: 0, width: global.innerWidth, height: global.innerHeight };
+    if (!clips.has(parent)) {
+      var clip = clipOf(parent, clips);
+      if (global.getComputedStyle(parent).overflow !== "visible" && parent !== document.body && parent !== document.documentElement) {
+        clip = overlap(rectOf(parent), clip) || { left: 0, top: 0, width: 0, height: 0 };
+      }
+      clips.set(parent, clip);
+    }
+    return clips.get(parent);
+  }
+
+  function lookedAt(node) {
+    var seen = looks.get(node);
+    looks.delete(node);
+    return seen || { rows: [] };
+  }
+
+  function inherited(el) {
+    var parent = nativeRead(global.Node, "parentElement", el);
+    var from = parent ? global.getComputedStyle(parent) : {};
+    var out = {};
+    ["color", "colorScheme", "direction", "fontFamily", "fontSize", "fontStyle", "fontWeight", "letterSpacing", "lineHeight", "listStyleType", "textAlign"].forEach(function (name) {
+      out[name] = from[name];
+    });
+    return out;
+  }
+
+  function inView(r) {
+    return r.width > 0 && r.height > 0 && r.top < global.innerHeight && r.top + r.height > 0 && r.left < global.innerWidth && r.left + r.width > 0;
+  }
+
+  // An element that is there before and after the paint, by its id, glides to its new place.
+  function playMove(node, reduced) {
+    var rows = [];
+    lookedAt(node).rows.forEach(function (row) {
+      row.now = document.getElementById(row.id);
+      row.key = "move:" + row.id;
+      if (row.now && row.rect.width) rows.push(row);
+    });
+    // Write, then read, then write: one layout, however many rows.
+    rows.forEach(function (row) {
+      cancelTarget(row.key);
+    });
+    rows.forEach(function (row) {
+      row.to = rectOf(row.now);
+    });
+    return Promise.all(rows.map(function (row) {
+      var x = row.rect.left - row.to.left;
+      var y = row.rect.top - row.to.top;
+      if (Math.abs(x) < 1 && Math.abs(y) < 1) return null;
+      if (!inView(row.to) && !inView(row.rect)) return null;
+      return animateEl(row.now, Object.assign({}, node.recipe, { from: { x: x, y: y }, to: {} }), row.key, reduced);
+    }));
+  }
+
+  var TABLE_PARTS = /^(TR|TD|TH|TBODY|THEAD|TFOOT|CAPTION|COL|COLGROUP)$/; // nothing outside of a table
+  var NOT_COPIED = /^(SCRIPT|STYLE|LINK|META|BASE|TEMPLATE|IFRAME|FRAME|OBJECT|EMBED|VIDEO|AUDIO|SOURCE|ANIMATE\w*|SET)$/;
+  // What an element looks like. All else stays behind: identity, wiring, and what a visitor typed or chose.
+  var KEPT = /^(class|dir|lang|role|type|size|rows|cols|wrap|multiple|open|hidden|disabled|readonly|required|placeholder|label|src|srcset|sizes|alt|width|height|colspan|rowspan|span|start|reversed|aria-(busy|checked|current|disabled|expanded|hidden|invalid|orientation|pressed|readonly|required|selected|sort))$/;
+  var KEPT_SVG = /^(class|viewBox|preserveAspectRatio|width|height|d|x|y|x1|y1|x2|y2|cx|cy|r|rx|ry|dx|dy|points|pathLength|transform|color|opacity|fill(-\w+)?|stroke(-\w+)?|vector-effect|paint-order|text-anchor|dominant-baseline|font-\w+)$/;
+
+  // Only the look of an element, built anew: a clone would also be the same custom element, with its shadow root.
+  function deadCopy(el, hidden) {
+    var tag = nativeRead(global.Element, "tagName", el).toUpperCase();
+    if (NOT_COPIED.test(tag) || hidden.has(el)) return null;
+    var space = nativeRead(global.Element, "namespaceURI", el);
+    var svg = space === "http://www.w3.org/2000/svg";
+    var copy = document.createElementNS(space, tag.indexOf("-") > 0 ? "div" : nativeRead(global.Element, "localName", el));
+    var typed = tag === "TEXTAREA";
+    Array.from(nativeRead(global.Element, "attributes", el)).forEach(function (attr) {
+      if (attr.name === "contenteditable") typed = true;
+      if (attr.name === "style") copy.style.cssText = attr.value; // not as an attribute, which a CSP can refuse
+      if ((svg ? KEPT_SVG : KEPT).test(attr.name)) copy.setAttribute(attr.name, attr.value);
+      // The icon of a sprite, the filled part of a bar, the label of a button.
+      if (tag === "USE" && /href$/.test(attr.name) && attr.value[0] === "#") copy.setAttribute("href", attr.value);
+      if (attr.name === "value" && (/^(PROGRESS|METER|LI)$/.test(tag) || (tag === "INPUT" && /^(submit|button|reset)$/.test(copy.type)))) {
+        copy.setAttribute("value", attr.value);
+      }
+      if (attr.name === "max" && /^(PROGRESS|METER)$/.test(tag)) copy.setAttribute("max", attr.value);
+    });
+    if (typed) return copy;
+    nativeRead(global.Node, "childNodes", el).forEach(function (child) {
+      var part = child.nodeType === 3 ? document.createTextNode(child.data) : child.nodeType === 1 && deadCopy(child, hidden);
+      if (part) copy.appendChild(part);
+    });
+    if (tag === "SELECT") copy.selectedIndex = -1;
+    return copy;
+  }
+
+  // What the paint took away plays its exit as a dead copy over the page.
+  function playLeave(node, reduced) {
+    var seen = lookedAt(node);
+    var box = document.createElement("div");
+    var copies = [];
+    seen.rows.forEach(function (row) {
+      if (document.getElementById(row.id)) return;
+      // Connected, or with another id: the paint used the element for something else.
+      if (nativeRead(global.Node, "isConnected", row.el) || idOf(row.el) !== row.id) return;
+      if (TABLE_PARTS.test(nativeRead(global.Element, "tagName", row.el))) return;
+      // Its parent left as well, and the copy of that has it in it.
+      if (copies.some(function (one) { return global.Node.prototype.contains.call(one.row.el, row.el); })) return;
+      var copy = deadCopy(row.el, row.hidden);
+      if (!copy) return;
+      Object.assign(copy.style, {
+        position: "fixed", inset: "auto", left: row.rect.left + "px", top: row.rect.top + "px", margin: "0",
+        width: row.rect.width + "px", height: row.rect.height + "px", boxSizing: "border-box",
+        minWidth: "0", minHeight: "0", maxWidth: "none", maxHeight: "none",
+        translate: "none", animation: "none", transition: "none",
+      });
+      var cut = row.shown;
+      if (cut.width < row.rect.width || cut.height < row.rect.height) {
+        copy.style.clipPath = "inset(" + [
+          cut.top - row.rect.top,
+          row.rect.left + row.rect.width - cut.left - cut.width,
+          row.rect.top + row.rect.height - cut.top - cut.height,
+          cut.left - row.rect.left,
+        ].join("px ") + "px)";
+      }
+      box.appendChild(copy);
+      copies.push({ el: copy, row: row });
+    });
+    if (!copies.length) return Promise.resolve();
+    setAttr(box, "inert", "");
+    setAttr(box, "aria-hidden", "true");
+    // What was over the page in an open dialog stays there. Anything else must not come over that dialog.
+    var top = copies.some(function (one) { return one.row.top; });
+    if (top) setAttr(box, "popover", "manual");
+    Object.assign(box.style, {
+      position: "fixed", inset: "0 auto auto 0", width: "0", height: "0", margin: "0", padding: "0", border: "0",
+      overflow: "visible", background: "none", pointerEvents: "none", zIndex: "2147483647",
+    }, seen.style);
+    // By a timer: a hidden tab does not finish its animations.
+    var gone = new Promise(function (done) {
+      setTimeout(function () {
+        dropGhost(box);
+        done();
+      }, recipeDuration(node.recipe, reduced) + (node.recipe.delay || 0) + 50);
+    });
+    document.documentElement.appendChild(box); // not in the body, which a paint can morph
+    ghosts.set(box, copies);
+    if (top) box.showPopover();
+    copies.forEach(function (copy) {
+      if (copy.row.scroll) copy.el.scrollTop = copy.row.scroll;
+      animateEl(copy.el, node.recipe, copy.el, reduced);
+    });
+    return gone;
+  }
+
+  function dropGhost(box) {
+    ghosts.delete(box);
+    box.remove();
   }
 
   function playTrack(node, reduced) {
@@ -689,6 +932,8 @@
     if (node.kind === "track" || node.kind === "stagger" || node.kind === "share") {
       return playTrack(node, reduced);
     }
+    if (node.kind === "move") return playMove(node, reduced);
+    if (node.kind === "leave") return playLeave(node, reduced);
     if (node.kind === "group") {
       return playPhase(
         { kind: "phase", mode: node.mode || "wait", children: node.tracks || [] },
@@ -831,7 +1076,7 @@
   }
 
   function runPlan(plan) {
-    var reduced = plan.reduced || "simplify";
+    var reduced = plan.reduced || "skip";
     var ctx = { planId: plan.id };
     if (reduced === "swap" && plan.reduce_tree && prefersReduced()) {
       return playNode(plan.reduce_tree, "skip", ctx);
@@ -938,6 +1183,13 @@
   }
 
   function applyOps(ops) {
+    look(ops); // for a host whose list has the paint in it. MotionChannel has looked before Channel's paint
+    setTimeout(forget, 0, ops);
+    ghosts.forEach(function (copies) {
+      copies.forEach(function (one) {
+        if (document.getElementById(one.row.id)) one.el.remove(); // it is back
+      });
+    });
     return (ops || []).reduce(function (p, op) {
       return p.then(function () {
         return applyOp(op);
@@ -962,10 +1214,11 @@
     play: playPlan,
     applyOps: applyOps,
     applyOp: applyOp,
+    look: look,
     cancel: cancelAll,
     boot: bootEmbedded,
     scrub: scrub,
-    version: "1.3.0",
+    version: "1.4.0",
   };
 
   if (typeof document !== "undefined" && document.addEventListener) {

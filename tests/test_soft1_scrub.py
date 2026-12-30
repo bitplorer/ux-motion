@@ -87,7 +87,7 @@ class TestSoft1ScrubTape(unittest.TestCase):
         self.assertIn("scrub", CONTRACT["player_exports"])
         self.assertEqual(
             CONTRACT["player_exports"],
-            ("play", "applyOp", "applyOps", "cancel", "boot", "scrub", "version"),
+            ("play", "applyOp", "applyOps", "cancel", "boot", "look", "scrub", "version"),
         )
 
 

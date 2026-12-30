@@ -61,4 +61,4 @@ Phase 2 folders are slots that **point at** 00–14, not replacements.
 
 - Feature branches. Never commit directly to `main`. Never force-push `main`.
 - IR field additions need `docs/02-IR-SPEC.md` + tests in the same PR.
-- Player JS and Python facade versions stay aligned (`1.3.0` as of this HEAD).
+- Player JS and Python facade versions stay aligned (`1.4.0` as of this HEAD).

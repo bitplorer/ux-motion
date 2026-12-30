@@ -134,6 +134,13 @@ They emit bookkeeping events `@bind:…`, `@score:…`, `@cue:…` bracketing th
 
 ---
 
+## `move` and `leave` in the schedule
+
+They start at the start of their phase, also under `wait`: the paint is done, so a later start would show a jump.
+In a `sequence` put them first. A new answer in the middle of a `move` goes on from where the element is.
+
+---
+
 ## Rewind inversion rules
 
 | Original | Inverted |
@@ -144,6 +151,7 @@ They emit bookkeeping events `@bind:…`, `@score:…`, `@cue:…` bracketing th
 | `name` ending `.enter` / `.exit` | flipped |
 | group/phase children | reversed order + each inverted |
 | share leave/arrive | swapped |
+| `move`, `leave` | as they are |
 
 Rewind emits `transition.rewind` with the inverted plan (id suffixed `__rewind`).
 
@@ -153,10 +161,14 @@ Rewind emits `transition.rewind` with the inverted plan (id suffixed `__rewind`)
 
 | `reduced` | Behavior |
 |---|---|
-| `skip` | Duration/delay → 0 |
+| `skip` (default) | Duration/delay → 0 |
 | `simplify` | Cap duration at 80ms |
 | `honor` | Play full recipe even if OS prefers reduced |
 | `swap` | If OS prefers reduced and `reduce_tree` present, play that tree with skip |
+
+---
+
+`move` and `leave` do nothing at all for a visitor who prefers reduced motion, except with `honor`.
 
 ---
 

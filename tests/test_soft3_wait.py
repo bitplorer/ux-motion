@@ -41,7 +41,7 @@ class TestSoft3WaitBagsAndClocks(unittest.TestCase):
         self.assertEqual(WAIT_CLOCKS, CONTRACT["wait.clocks"])
         self.assertEqual(
             CONTRACT["player_exports"],
-            ("play", "applyOp", "applyOps", "cancel", "boot", "scrub", "version"),
+            ("play", "applyOp", "applyOps", "cancel", "boot", "look", "scrub", "version"),
         )
 
     def test_classic_exit_before_enter(self) -> None:

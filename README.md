@@ -16,7 +16,7 @@ This layer **owns presence/transition plans as data**. It does not own product b
 | **PyPI / pip** | `ux-motion` |
 | **Import** | `ux_motion` |
 | **CLI** | *none (library)* |
-| **Version** | `1.3.0` |
+| **Version** | `1.4.0` |
 | **Python** | ≥ 3.14 |
 | **License** | [MIT](LICENSE) |
 

@@ -9,6 +9,21 @@ The **plan IR** uses a separate major (`IR_VERSION` / plan field `v`). See `docs
 
 ## Unreleased
 
+## 1.4.0
+
+### Added — `move` and `leave`
+
+`scene("orders").move("#orders tbody > tr")` lets rows glide to their new places after a sort, a filter or a delete.
+`.leave("#ask-panel", fade.exit(ms=120))` lets a panel that the answer took away fade out, as a copy that nobody can
+press or focus. Elements are matched by `id`. Neither delays the answer or the next press.
+
+### Changed
+
+- `prefers-reduced-motion` now means no motion. The default for `reduced` is `skip` instead of `simplify`, which still
+  moved for 80 ms. `.reduced("simplify")` brings the old behavior back.
+- An animation that ends at rest leaves no inline style behind. Before, each entered element kept
+  `transform: translate(0px)...`, which also changed where a `position: fixed` child stands.
+
 - **Deps:** optional `ux-dom` extra pinned to a ux-dom commit (F-14). CI installs it and fails on any skipped test, so the tests that render through ux-dom always run. A second job runs without ux-dom (#18).
 
 ### Fixed — a target finds its element whatever characters the id has

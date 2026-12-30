@@ -28,9 +28,10 @@ UxMotion.play(plan)           // Promise
 UxMotion.applyOp(op)          // Promise
 UxMotion.applyOps(ops)        // sequential Promise chain
 UxMotion.cancel()             // hard stop + clear queue + release bind tapes
+UxMotion.look(ops)            // before a paint: remember places for `move` and `leave`. Changes nothing
 UxMotion.boot()               // play embedded application/ux-motion+json scripts
 UxMotion.scrub(planId, p)     // Soft 1: seek a bound tape; progress 0..1
-UxMotion.version              // "1.3.0"
+UxMotion.version              // "1.4.0"
 ```
 
 ### Must match reference player
@@ -47,7 +48,8 @@ For any plan **without** bind/scroll side effects:
 - Soft 2: recipe `morph.d` adds CSS `d: path("…")` on the same animation
   (similar path strings). On finish (or if WAAPI rejects `d`), `setAttribute("d", to)`.
 - `path.d` remains offset-path (`offsetPath` / `offsetRotate`).
-- On finish: `commitStyles()` then `cancel()` to freeze computed style.
+- On finish: `cancel()`. An end that is not the element's own look (an exit that keeps its element, a path) is
+  frozen with `commitStyles()` first. The next animation that ends at rest takes that style away again.
 - Spring recipes: duration estimated from mass/stiffness/damping; easing softened.
 
 ### Share (FLIP)
@@ -56,6 +58,21 @@ For any plan **without** bind/scroll side effects:
 2. Invert delta (dx, dy, scale) onto arrive as `from`.
 3. Animate arrive to identity.
 4. Hide leave after finish.
+
+### Move and leave
+
+1. `MotionChannel` calls `look` before Channel's paint. It reads the places and changes nothing.
+2. After the paint, `move` animates from the old place to the new one, only the elements in view. It does not scale.
+3. `leave` puts a copy of each element that is gone at its old place. The copy is `inert` and `aria-hidden`, and it is
+   built anew with only what an element looks like: tags, classes, styles, states such as `aria-checked`, pictures.
+   So it has no `id`, `name`, link, `data-*` or handler, nothing typed, and no script, frame, media or shadow root.
+   Custom elements in it are plain boxes. It goes after its time, by a timer, so in a hidden tab too.
+4. It shows only what the page showed: nothing hidden, and nothing outside of a scroll box. It is over an open dialog
+   only if the element was in that dialog.
+5. Both need the plan to start with its answer. If it waits (`queue`, a later step of a `sequence`, a second plan in the
+   same answer), nothing plays for them. A picture that may not be cached is loaded again for the copy.
+6. A copy stands outside of its old parents: CSS that needs them (`.list > li`) does not reach it. Classes at the tag do.
+   Parts of a table get no copy.
 
 ### Bind
 

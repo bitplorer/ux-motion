@@ -9,6 +9,7 @@
    "examples/scroll_scrub.py",
    "examples/wait_complete.py",
    "tests/resilience/test_ownership_isolation.py",
+   "tests/test_across_paint.py",
    "tests/test_core.py",
    "tests/test_player_edges.py",
    "tests/test_soft1_scrub.py",
@@ -32,6 +33,7 @@
    "ux_motion:wait_clocks"
   ],
   "features": [
+   "across-a-paint",
    "reference-player"
   ],
   "imported_by": {

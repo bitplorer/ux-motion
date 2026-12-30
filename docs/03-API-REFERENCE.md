@@ -8,8 +8,8 @@ All symbols below are exported from `ux_motion`. Signatures use Python 3.14+ typ
 
 | Symbol | Type | Value / role |
 |---|---|---|
-| `API_VERSION` | `str` | `"1.3.0"` |
-| `PLAYER_VERSION` | `str` | `"1.3.0"` (must equal `API_VERSION`) |
+| `API_VERSION` | `str` | `"1.4.0"` |
+| `PLAYER_VERSION` | `str` | `"1.4.0"` (must equal `API_VERSION`) |
 | `IR_VERSION` | `str` | `"1"` |
 | `CONTRACT` | `dict` | Laws, kinds, modes, roles, engines, op names |
 | `PlanError` | `Exception` | Raised on invalid IR / JSON |
@@ -40,6 +40,8 @@ Create a fluent scene. If `sid` is omitted, a random `scene-<hex10>` id is assig
 | `stagger_in(selector, recipe, *, gap_ms=40)` | Stagger enter |
 | `stagger_out(selector, recipe, *, gap_ms=30)` | Stagger exit |
 | `share(sid, *, leave, arrive, recipe=None)` | Shared element |
+| `move(selector, *, ms=180, easing="ease-out")` | What the paint puts elsewhere glides there, by its `id` |
+| `leave(selector, recipe)` | What the paint takes away plays `recipe` as a dead copy, by its `id` |
 | `bind_to(input, target, *, until=None, axis=None)` | Wrap entire scene root in bind |
 | `as_score(sid, *, phase="now")` | Wrap entire scene root in score |
 | `plan() -> dict` | Compile + validate (BUILD; trees stay); raises if empty |

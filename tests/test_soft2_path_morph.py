@@ -130,7 +130,7 @@ class TestSoft2MorphDRecipe(unittest.TestCase):
         self.assertEqual(CONTRACT["morph.d"], "morph.d")
         self.assertEqual(
             CONTRACT["player_exports"],
-            ("play", "applyOp", "applyOps", "cancel", "boot", "scrub", "version"),
+            ("play", "applyOp", "applyOps", "cancel", "boot", "look", "scrub", "version"),
         )
 
 

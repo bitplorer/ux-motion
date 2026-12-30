@@ -12,7 +12,7 @@ This file is the GitHub `docs/` landing. It is not the map — [INDEX.md](INDEX.
 | **PyPI / pip** | `ux-motion` |
 | **Import** | `ux_motion` |
 | **CLI** | none (author via `scene` / `MotionChannel`) |
-| **Version** | `1.3.0` |
+| **Version** | `1.4.0` |
 
 Numbered `00`–`14` is the systematic set (**kept**). Phase 2 folders below are
 mode slots that point at those files — they do not replace them.

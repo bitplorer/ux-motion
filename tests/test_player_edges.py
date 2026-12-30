@@ -375,11 +375,11 @@ class SimplifyDurationTests(unittest.TestCase):
         )
 
     def test_simplify_caps_a_long_duration(self) -> None:
-        plan = scene("cap").enter("#a", fade.enter().with_duration(200)).plan()
+        plan = scene("cap").reduced("simplify").enter("#a", fade.enter().with_duration(200)).plan()
         self.assertEqual(self._play(plan)["track"], [80])
 
     def test_simplify_explicit_zero_stays_zero(self) -> None:
-        plan = scene("zero").enter("#a", fade.enter().with_duration(0)).plan()
+        plan = scene("zero").reduced("simplify").enter("#a", fade.enter().with_duration(0)).plan()
         self.assertEqual(self._play(plan)["track"], [0])
 
     def test_simplify_omitted_duration_uses_default(self) -> None:

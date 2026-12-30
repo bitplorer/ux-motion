@@ -11,6 +11,8 @@ from ux_motion._ir import (
     KIND_BIND,
     KIND_CUE,
     KIND_GROUP,
+    KIND_LEAVE,
+    KIND_MOVE,
     KIND_PHASE,
     KIND_SCORE,
     KIND_SHARE,
@@ -178,7 +180,7 @@ class Scene:
     def __init__(self, sid: str | None = None) -> None:
         self._id = sid or f"scene-{uuid4().hex[:10]}"
         self._interrupt = "replace"
-        self._reduced = "simplify"
+        self._reduced = "skip"
         self._engine = "presence"
         self._mode = "wait"
         self._complete: str | None = None
@@ -284,6 +286,25 @@ class Scene:
         recipe: Mapping[str, Any] | None = None,
     ) -> "Scene":
         self._add(share(sid, leave=leave, arrive=arrive, recipe=recipe))
+        return self
+
+    def move(self, selector: str, *, ms: int = 180, easing: str = "ease-out") -> "Scene":
+        """Each element of ``selector`` that the paint of this answer puts elsewhere glides there, by its id.
+
+        For a list that is sorted, filtered or has lost a row: ``move("#orders tbody > tr")``.
+        """
+        recipe = {"name": "move", "duration": ms, "easing": easing}
+        self._add({"kind": KIND_MOVE, "selector": selector, "recipe": recipe})
+        return self
+
+    def leave(self, selector: str, recipe: Mapping[str, Any]) -> "Scene":
+        """Each element of ``selector`` that the paint of this answer takes away plays ``recipe``, by its id.
+
+        ``leave("#ask-panel", fade.exit(ms=120))``. What plays is a copy that nobody can press, focus or hear. It has
+        no typed text in it. A row of a table just goes: ``move`` closes the gap. ``exit`` is for an element that
+        this scene itself removes.
+        """
+        self._add({"kind": KIND_LEAVE, "selector": selector, "recipe": _as_recipe(recipe)})
         return self
 
     def bind_to(

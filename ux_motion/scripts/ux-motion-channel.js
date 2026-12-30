@@ -21,6 +21,8 @@
     });
     result.ops = rest;
     result._uxMotion = motion;
+    // "move" and "leave" need the places from before the paint. This only reads.
+    if (motion.length && global.UxMotion && global.UxMotion.look) global.UxMotion.look(motion);
   });
 
   document.addEventListener("channel:afterApply", function (e) {

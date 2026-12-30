@@ -4,6 +4,7 @@
    "docs/00-OVERVIEW.md",
    "docs/guides/SNIPPETS.md",
    "tests/resilience/test_ownership_isolation.py",
+   "tests/test_across_paint.py",
    "tests/test_core.py",
    "tests/test_player_edges.py",
    "tests/test_soft1_scrub.py",
@@ -16,6 +17,7 @@
    "ux_motion:validate_plan"
   ],
   "features": [
+   "across-a-paint",
    "plan-ir"
   ],
   "imported_by": {
@@ -61,6 +63,8 @@
    "KIND_BIND",
    "KIND_CUE",
    "KIND_GROUP",
+   "KIND_LEAVE",
+   "KIND_MOVE",
    "KIND_PHASE",
    "KIND_PLAN",
    "KIND_SCORE",
@@ -108,6 +112,12 @@
     "kind": "function",
     "public": false,
     "signature": "(obj: Mapping[str, Any], key: str, ctx: str) -> str"
+   },
+   "_validate_across": {
+    "doc": "``move`` and ``leave``: the client compares what is there before and after the paint.",
+    "kind": "function",
+    "public": false,
+    "signature": "(node: Mapping[str, Any], ctx: str, kind: str) -> dict[str, Any]"
    },
    "_validate_bind": {
     "doc": "Bind a plan (or subtree) to scroll/drag/progress — becomes a 0..1 tape.",

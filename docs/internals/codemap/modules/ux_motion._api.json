@@ -9,6 +9,7 @@
    "examples/scroll_scrub.py",
    "examples/wait_complete.py",
    "tests/resilience/test_ownership_isolation.py",
+   "tests/test_across_paint.py",
    "tests/test_core.py",
    "tests/test_hof.py",
    "tests/test_player_edges.py",
@@ -34,6 +35,7 @@
    "ux_motion:wait"
   ],
   "features": [
+   "across-a-paint",
    "browser-player",
    "scene-builder"
   ],
@@ -219,6 +221,16 @@
       "doc": "Live ``html`` values still on this scene (trees or strings).",
       "kind": "function",
       "signature": "(self)"
+     },
+     "leave": {
+      "doc": "Each element of ``selector`` that the paint of this answer takes away plays ``recipe``, by its id.",
+      "kind": "function",
+      "signature": "(self, selector: str, recipe: Mapping[str, Any]) -> 'Scene'"
+     },
+     "move": {
+      "doc": "Each element of ``selector`` that the paint of this answer puts elsewhere glides there, by its id.",
+      "kind": "function",
+      "signature": "(self, selector: str, *, ms: int=180, easing: str='ease-out') -> 'Scene'"
      },
      "named": {
       "doc": "",

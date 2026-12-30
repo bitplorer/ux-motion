@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 from ux_motion import fade, scene
 
@@ -39,6 +40,27 @@ def tag(uid: str, css: str = "", text: str = "old") -> str:
     return f'<p id="{html.escape(uid)}" class="{css}">{text}</p>'
 
 
+def seen_by_chrome(page: str) -> Any:
+    """What the page wrote into its ``<pre>``, as JSON between SEEN and END."""
+    # The last two: on macOS Chrome can wait for the keychain, or for its updater.
+    flags = ["--headless", "--disable-gpu", "--no-first-run", "--virtual-time-budget=10000", "--use-mock-keychain", "--disable-component-update"]
+    for last_try in (False, True):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            file = Path(folder, "page.html")
+            file.write_text(page, encoding="utf-8")
+            command = [CHROME, *flags, f"--user-data-dir={folder}/user", "--dump-dom", file.as_uri()]
+            try:
+                done = subprocess.run(command, capture_output=True, timeout=60, check=False)
+                break
+            except subprocess.TimeoutExpired:  # seen once on macOS in CI: the browser did not start
+                if last_try:
+                    raise
+    found = re.search("SEEN(.*)END</pre>", done.stdout.decode("utf-8"), re.S)
+    if not found:
+        raise AssertionError((done.stdout + done.stderr).decode("utf-8", "replace")[-3000:])
+    return json.loads(html.unescape(found[1]))
+
+
 def run(cases: dict[str, tuple[str, list[dict]]]) -> dict[str, list[list]]:
     """Play the ops of each case on its own HTML: ``[id, role, title, text]`` of each element after it."""
     page = """<!doctype html><meta charset="utf-8"><main></main><pre></pre><script src="%s"></script><script>
@@ -52,15 +74,7 @@ def run(cases: dict[str, tuple[str, list[dict]]]) -> dict[str, list[list]]:
         document.querySelector("pre").textContent = "SEEN" + JSON.stringify(seen) + "END";
       })();
     </script>""" % (PLAYER.as_uri(), json.dumps(cases).replace("<", "\\u003c"))
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-        file = Path(folder, "page.html")
-        file.write_text(page, encoding="utf-8")
-        flags = ["--headless", "--disable-gpu", "--no-first-run", f"--user-data-dir={folder}/user", "--virtual-time-budget=10000"]
-        done = subprocess.run([CHROME, *flags, "--dump-dom", file.as_uri()], capture_output=True, timeout=60, check=False)
-    found = re.search("<pre>SEEN(.*)END</pre>", done.stdout.decode("utf-8"), re.S)
-    if not found:
-        raise AssertionError((done.stdout + done.stderr).decode("utf-8", "replace"))
-    return json.loads(html.unescape(found[1]))
+    return seen_by_chrome(page)
 
 
 @unittest.skipUnless(CHROME, "no Chrome")

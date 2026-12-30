@@ -19,6 +19,8 @@ KIND_SHARE = "share"
 KIND_BIND = "bind"
 KIND_SCORE = "score"
 KIND_CUE = "cue"
+KIND_MOVE = "move"
+KIND_LEAVE = "leave"
 
 KINDS = frozenset(
     {
@@ -31,6 +33,8 @@ KINDS = frozenset(
         KIND_BIND,
         KIND_SCORE,
         KIND_CUE,
+        KIND_MOVE,
+        KIND_LEAVE,
     }
 )
 MODES = frozenset({"parallel", "sequence", "wait"})
@@ -171,6 +175,8 @@ def _validate_node(node: Mapping[str, Any], ctx: str) -> dict[str, Any]:
         return _validate_score(node, ctx)
     if kind == KIND_CUE:
         return _validate_cue(node, ctx)
+    if kind in {KIND_MOVE, KIND_LEAVE}:
+        return _validate_across(node, ctx, kind)
     raise PlanError(f"{ctx}: unknown kind {kind!r}")
 
 
@@ -306,6 +312,18 @@ def _validate_cue(node: Mapping[str, Any], ctx: str) -> dict[str, Any]:
     return out
 
 
+def _validate_across(node: Mapping[str, Any], ctx: str, kind: str) -> dict[str, Any]:
+    """``move`` and ``leave``: the client compares what is there before and after the paint."""
+    recipe = node.get("recipe")
+    if recipe is None:
+        raise PlanError(f"{ctx}.recipe is required")
+    return {
+        "kind": kind,
+        "selector": _req_str(node, "selector", ctx),
+        "recipe": validate_recipe(recipe, f"{ctx}.recipe"),
+    }
+
+
 def _validate_group(node: Mapping[str, Any], ctx: str) -> dict[str, Any]:
     mode = node.get("mode", "wait")
     if mode not in MODES:
@@ -349,7 +367,7 @@ def validate_plan(plan: Mapping[str, Any]) -> dict[str, Any]:
     interrupt = plan.get("interrupt", "replace")
     if interrupt not in INTERRUPTS:
         raise PlanError(f"interrupt must be one of {sorted(INTERRUPTS)}")
-    reduced = plan.get("reduced", "simplify")
+    reduced = plan.get("reduced", "skip")
     if reduced not in REDUCED:
         raise PlanError(f"reduced must be one of {sorted(REDUCED)}")
     engine = plan.get("engine", "presence")
