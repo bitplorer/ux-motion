@@ -3,7 +3,7 @@
 **Date:** 2026-08-18
 **Status:** Binding. Supersede only with a new council entry that cites a
 reopen condition below.
-**Library:** ux-motion **1.3.0** (IR stays `"1"`)
+**Library:** ux-motion **1.4.0** (IR stays `"1"`)
 **Question:** Where does “play `transition.*` after Channel idiomorph”
 live, and what must it never become?
 **Sister record:** [bitplorer/ux-app `docs/STACK_CLEANUP_COUNCIL.md`](https://github.com/bitplorer/ux-app/blob/main/docs/STACK_CLEANUP_COUNCIL.md)
@@ -38,7 +38,7 @@ document.use(Motion(), MotionChannel())
 | Piece | Role |
 |-------|------|
 | `ux_motion.MotionChannel` | `name="ux_motion.channel"`; injects the hook |
-| `ux-motion-channel.js` | `channel:beforeApply` peels `transition.*` into `result._uxMotion`; `channel:afterApply` calls `UxMotion.applyOps` |
+| `ux-motion-channel.js` | `channel:beforeApply` peels `transition.*` into `result._uxMotion` and lets the player read places (`look`, for `move` and `leave`; it plays nothing); `channel:afterApply` calls `UxMotion.applyOps` |
 | Player `applyOp("morph")` | Uses `injectHtml` (Idiomorph when host `id` matches). The incoming string is parsed in an inert `<template>` and script is stripped before insert (05-PLAYER-CONTRACT, Security); a string with no element is set as text. Escaping user content stays with the host |
 
 Motion **does not** import `ux_channel`. Channel **does not** import

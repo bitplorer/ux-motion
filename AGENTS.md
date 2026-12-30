@@ -43,9 +43,9 @@ Intent / Behavior `@action`. Leftover teaching: [OWNERSHIP.md](OWNERSHIP.md).
 
 | Symbol | Value | Meaning |
 |--------|-------|---------|
-| `API_VERSION` | `"1.3.0"` | Public Python facade |
+| `API_VERSION` | `"1.4.0"` | Public Python facade |
 | `IR_VERSION` / plan `v` | `"1"` | Wire plan shape major. Additive fields only. |
-| Player JS `UxMotion.version` | `"1.3.0"` | Aligned with API |
+| Player JS `UxMotion.version` | `"1.4.0"` | Aligned with API |
 
 Breaking receivers requires a new plan `v`. Unknown fields must be ignored.
 

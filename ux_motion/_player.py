@@ -13,6 +13,8 @@ from ux_motion._ir import (
     KIND_BIND,
     KIND_CUE,
     KIND_GROUP,
+    KIND_LEAVE,
+    KIND_MOVE,
     KIND_PHASE,
     KIND_SCORE,
     KIND_SHARE,
@@ -100,7 +102,9 @@ def _emit_track(node: Mapping[str, Any], t0: int, events: list[Event], counts: M
         events.append(Event(t0 + duration, "end", leave, "share-leave", sid))
         events.append(Event(t0 + duration, "end", arrive, "share-arrive", sid))
         return t0 + duration
-    tgt = str(node.get("target") or "")
+    if kind in {KIND_MOVE, KIND_LEAVE}:
+        role = kind
+    tgt = str(node.get("target") or node.get("selector") or "")
     start = t0 + int(recipe.get("delay") or 0)
     finish = start + int(recipe.get("duration") or 0)
     events.append(Event(start, "start", tgt, role, name))
@@ -110,7 +114,7 @@ def _emit_track(node: Mapping[str, Any], t0: int, events: list[Event], counts: M
 
 def _play_node(node: Mapping[str, Any], t0: int, events: list[Event], counts: Mapping[str, int]) -> int:
     kind = node.get("kind")
-    if kind in {KIND_TRACK, KIND_STAGGER, KIND_SHARE}:
+    if kind in {KIND_TRACK, KIND_STAGGER, KIND_SHARE, KIND_MOVE, KIND_LEAVE}:
         return _emit_track(node, t0, events, counts)
     if kind == KIND_GROUP:
         return _play_phase(

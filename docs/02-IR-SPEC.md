@@ -24,7 +24,7 @@ This is the **wire format**. Anything that validates through `validate_plan` and
 | `kind` | yes (defaulted) | `"plan"` | Must be `"plan"` at root |
 | `id` | yes | `"plan"` if key absent; **empty string rejected** | Non-empty after strip |
 | `interrupt` | no | `"replace"` | Enum above |
-| `reduced` | no | `"simplify"` | Enum above; `swap` requires `reduce_tree` to be useful |
+| `reduced` | no | `"skip"` | Enum above; `swap` requires `reduce_tree` to be useful |
 | `engine` | no | `"presence"` | Enum above |
 | `complete` | no | — | Must be string if present (action name for `ux-motion:complete`) |
 | `reduce_tree` | no | — | A node; used when `reduced=="swap"` and user prefers reduced motion |
@@ -98,6 +98,23 @@ Shared-element continuity. Client measures `leave` and `arrive`.
 | `recipe` | Optional; default duration 320, enter easing |
 
 `as_update` projects to: mark arrive present + share id; mark leave not present.
+
+### `move` and `leave`
+
+What the paint of the same answer does to a list or a panel. The client compares the elements that match
+`selector` before and after the paint, by their `id`.
+
+```json
+{ "kind": "move", "selector": "#orders tbody > tr", "recipe": { "name": "move", "duration": 180 } }
+{ "kind": "leave", "selector": "#ask-panel", "recipe": { "name": "fade.exit", "from": {}, "to": {} } }
+```
+
+| Field | Rules |
+|---|---|
+| `selector` | Required. A matching element without an `id` is passed over |
+| `recipe` | Required. `move` takes its time and easing, and sets `from` and `to` itself |
+
+Both start with the plan and hold nothing up. `as_update` has nothing for them: the paint did it.
 
 ### `bind`
 

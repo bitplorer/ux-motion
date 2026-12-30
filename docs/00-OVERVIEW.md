@@ -1,4 +1,4 @@
-# ux-motion 1.3.0 — Complete Overview
+# ux-motion 1.4.0 — Complete Overview
 
 > **Diátaxis:** explanation · **Canonical:** `docs/00-OVERVIEW.md` · **Layer:** ux-motion  
 > Map: [INDEX.md](INDEX.md).
@@ -56,9 +56,9 @@ Many server-driven stacks (HTMX-like, LiveView-like, or custom `ux-channel` / `u
 
 | Symbol | Value | Meaning |
 |---|---|---|
-| `API_VERSION` | `"1.3.0"` | Public Python facade version |
+| `API_VERSION` | `"1.4.0"` | Public Python facade version |
 | `IR_VERSION` / plan field `v` | `"1"` | Wire plan shape major. Additive fields only inside v1. |
-| Player JS `UxMotion.version` | `"1.3.0"` | Web player version aligned with API |
+| Player JS `UxMotion.version` | `"1.4.0"` | Web player version aligned with API |
 
 **Breaking change rule:** only a new `v` on the plan is allowed to break receivers. Unknown fields must be ignored by receivers. Keys are never reused with new meanings.
 

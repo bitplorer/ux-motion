@@ -1,0 +1,240 @@
+"""``move`` and ``leave``: what a paint moves or takes away. In a real browser, with the events of ux-channel.
+
+Needs Chrome, as ``test_player_targets``. All cases run in one page, because a browser is slow to start.
+"""
+
+from __future__ import annotations
+
+import html
+import json
+import re
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+
+from tests.test_player_targets import CHROME, PLAYER
+from ux_motion import PlanError, fade, interpret, rise, scene
+
+ROW = "display:block;height:20px"
+HELPERS = """
+  const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+  const $ = (sel) => document.querySelector(sel), main = $("main");
+  const y = (id) => Math.round(document.getElementById(id).getBoundingClientRect().top);
+  const ghosts = () => [...document.querySelectorAll("body > div[inert]")];
+  const list = (...ids) => `<ul id="list" style="margin:0;padding:0">${ids.map((id) => `<li id="${id}" style="ROW">${id}</li>`).join("")}</ul>`;
+  // Time is set by hand: a headless page has no steady frames.
+  const at = async (ms) => { await sleep(0); document.getAnimations().forEach((a) => { a.pause(); a.currentTime = ms; }); };
+  const finish = async () => { await sleep(0); document.getAnimations().forEach((a) => a.finish()); await sleep(0); };
+  // What ux-channel does with an answer: the paint is a new element in the place of the old one.
+  const answer = (ops, paint) => {
+    const result = { ops: [...ops] };
+    document.dispatchEvent(new CustomEvent("channel:beforeApply", { detail: { result } }));
+    paint();
+    document.dispatchEvent(new CustomEvent("channel:afterApply", { detail: result }));
+    return at(0);
+  };
+""".replace("ROW", ROW)
+
+MOVE = scene("s").move("#list > li")
+LEAVE = scene("s").leave("#list > li, #panel", fade.exit(ms=120))
+
+# name: (script, the scenes it calls plan[0], plan[1] ..., what it returns)
+CASES: dict[str, tuple[str, list[Any], Any]] = {
+    "a row glides from its old place": (
+        """main.innerHTML = list("a", "b", "c");
+        await answer(plan[0], () => $("#list").outerHTML = list("c", "a", "b"));
+        const start = ["a", "b", "c"].map(y);
+        await finish();
+        return [start, ["a", "b", "c"].map(y), $("#a").getAttribute("style")]""",
+        [MOVE],
+        [[0, 20, 40], [20, 40, 0], ROW],
+    ),
+    "a second answer goes on from where the row is": (
+        """main.innerHTML = list("a", "b", "c", "d");
+        await answer(plan[0], () => $("#list").outerHTML = list("b", "c", "d", "a"));
+        await at(40);
+        const before = y("a");
+        await answer(plan[1], () => $("#list").outerHTML = list("a", "b", "c", "d"));
+        return [0 < before && before < 60, before === y("a")]""",
+        [MOVE, MOVE],
+        [True, True],
+    ),
+    "a kept element, twice": (
+        """main.innerHTML = list("a", "b", "c", "d");
+        await answer(plan[0], () => $("#list").append($("#a")));
+        const seen = [y("a")];
+        await at(40);
+        const before = y("a");
+        await answer(plan[1], () => $("#list").prepend($("#a")));
+        seen.push(before === y("a"));
+        await finish();
+        return [...seen, y("a")]""",
+        [MOVE, MOVE],
+        [0, True, 0],
+    ),
+    "of 500 rows only those in view are animated": (
+        """const ids = Array.from({ length: 500 }, (_, i) => "r" + i);
+        main.innerHTML = list(...ids);
+        await answer(plan[0], () => $("#list").outerHTML = list(...ids.reverse()));
+        const n = document.getAnimations().length;
+        return n > 0 && n <= 2 * (innerHeight / 20 + 1)""",
+        [MOVE],
+        True,
+    ),
+    "a copy stays for its time only": (
+        """main.innerHTML = list("a", "b");
+        await answer(plan[0], () => $("#list").outerHTML = list("b"));
+        const box = ghosts()[0], r = box.firstElementChild.getBoundingClientRect();
+        const first = [ghosts().length, box.textContent, r.top, r.height, y("b"), document.elementFromPoint(5, 5).id];
+        await sleep(400); // the animation is still paused, as in a hidden tab
+        return [first, ghosts().length]""",
+        [LEAVE],
+        [[1, "a", 0, 20, 0, "b"], 0],
+    ),
+    "the copy is dead": (
+        """window.made = 0;
+        customElements.define("x-tag", class extends HTMLElement { constructor() { super(); window.made++; } });
+        main.innerHTML = `<dialog open id="panel" data-channel-id="panel"><form id="f" action="/pay" name="n">
+          <input name="secret" value="typed" autofocus><input type="checkbox" name="c" checked><textarea name="t">text</textarea>
+          <select name="s"><option value="1">One</option><option value="2" selected>Two</option></select>
+          <button data-channel-cap="cap" data-ux-action="go" onclick="made=99" value="v" tabindex="0">Go</button>
+          <a href="/x">link</a><x-tag class="k">inside</x-tag><script>window.ran = 1<\\/script><iframe></iframe><p contenteditable>typed</p></form></dialog>`;
+        const field = $("#panel input"); field.value = "typed later"; $("#panel textarea").value = "more"; field.focus();
+        const made = window.made;
+        await answer(plan[0], () => $("#panel").remove());
+        const box = ghosts()[0];
+        const names = [...new Set([...box.querySelectorAll("*")].flatMap((el) => el.getAttributeNames()))].sort();
+        box.querySelector("button").focus();
+        return { names, html: box.innerHTML.match(/typed|cap|more|text<|pay|script|iframe|x-tag/g), kept: box.textContent.includes("inside"),
+          values: [...box.querySelectorAll("input,textarea,select")].map((el) => el.type === "checkbox" ? el.checked : el.value),
+          made: window.made - made, focus: document.activeElement.tagName, hidden: box.getAttribute("aria-hidden"),
+          ids: document.querySelectorAll("[id=panel],[id=f]").length }""",
+        [LEAVE],
+        {
+            "names": ["class", "open", "style", "type"], "html": None, "kept": True, "values": ["", False, "", ""],
+            "made": 0, "focus": "BODY", "hidden": "true", "ids": 0,
+        },
+    ),
+    "over a dialog that stays open": (
+        """main.innerHTML = `<dialog id="d">${list("a", "b")}</dialog>`; $("#d").showModal();
+        await answer(plan[0], () => $("#list").outerHTML = list("b"));
+        return [ghosts()[0].matches(":popover-open"), $("#d").matches(":modal")]""",
+        [LEAVE],
+        [True, True],
+    ),
+    "no copy of what is still there, was out of view or is part of a table": (
+        """const none = [];
+        main.innerHTML = list("a", "b") + "<div id=other></div>";
+        await answer(plan[0], () => $("#other").append($("#a"))); none.push(ghosts().length);
+        main.innerHTML = list("a", "b");
+        await answer(plan[1], () => $("#a").id = "c"); none.push(ghosts().length);
+        main.innerHTML = `<div style="height:3000px"></div>` + list("a");
+        await answer(plan[2], () => $("#a").remove()); none.push(ghosts().length);
+        main.innerHTML = "<table><tbody id=list><tr id=a><td>a</table>";
+        await answer(plan[3], () => $("#a").remove()); none.push(ghosts().length);
+        return none""",
+        [LEAVE, LEAVE, LEAVE, scene("s").leave("#a", fade.exit())],
+        [0, 0, 0, 0],
+    ),
+    "a panel and a row in it leave as one copy": (
+        """main.innerHTML = `<div id="panel">${list("a")}</div>`;
+        await answer(plan[0], () => $("#panel").remove());
+        return ghosts()[0].children.length""",
+        [LEAVE],
+        1,
+    ),
+    "cancel takes the copies away": (
+        """main.innerHTML = list("a", "b");
+        await answer(plan[0], () => $("#list").outerHTML = list("b"));
+        const n = ghosts().length; UxMotion.cancel(); return [n, ghosts().length]""",
+        [LEAVE],
+        [1, 0],
+    ),
+    "a list of ops with its paint in it": (
+        """main.innerHTML = list("a", "b");
+        UxMotion.applyOps([{ op: "remove", target: "#a" }, ...plan[0]]);
+        await sleep(0); return ghosts().length""",
+        [LEAVE],
+        1,
+    ),
+    "an enter leaves no style, also after an exit that keeps its element": (
+        """main.innerHTML = `<p id="a" style="color: red">a</p>`;
+        const seen = [];
+        for (const i of [0, 1, 0]) {
+          const played = UxMotion.applyOps(plan[i]); await finish(); await played;
+          seen.push($("#a").style.cssText.includes("opacity"), $("#a").style.transform, getComputedStyle($("#a")).opacity);
+        }
+        return [seen[0], seen[1], seen[5], ...seen.slice(6)]""",
+        [scene("in").enter("#a", rise.enter()), scene("out").exit("#a", rise.exit(), after="keep")],
+        [False, "", "0", False, "", "1"],
+    ),
+    "a visitor who wants no motion gets none": (
+        """window.matchMedia = () => ({ matches: true });
+        main.innerHTML = list("a", "b", "c") + "<p id=new></p>";
+        const paint = () => $("#list").outerHTML = list("c", "b"), played = [];
+        const real = Element.prototype.animate;
+        Element.prototype.animate = function (frames, timing) { played.push(this.id, timing.duration); return real.apply(this, arguments); };
+        await answer(plan[0], paint);
+        Element.prototype.animate = real;
+        return [ghosts().length, y("c"), y("b"), played]""",
+        [scene("s").move("#list > li").leave("#list > li", fade.exit()).enter("#new", rise.enter())],
+        [0, 0, 20, ["new", 0]],
+    ),
+}
+
+
+def run() -> dict[str, Any]:
+    scripts = ",".join(
+        f"[{json.dumps(name)}, async (plan) => {{ {script} }}, {json.dumps([s.play()['ops'] for s in scenes])}]"
+        for name, (script, scenes, _) in CASES.items()
+    )
+    page = f"""<!doctype html><meta charset="utf-8"><body style="margin:0"><main></main><pre hidden></pre>
+    <script src="{PLAYER.as_uri()}"></script><script src="{PLAYER.with_name("ux-motion-channel.js").as_uri()}"></script>
+    <script>(async () => {{ {HELPERS}
+      const seen = {{}};
+      for (const [name, script, plan] of [{scripts}]) {{
+        try {{ seen[name] = await script(plan); }} catch (error) {{ seen[name] = "error " + error.stack; }}
+        UxMotion.cancel(); main.innerHTML = "";
+      }}
+      $("pre").textContent = "SEEN" + JSON.stringify(seen) + "END";
+    }})();</script>"""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        file = Path(folder, "page.html")
+        file.write_text(page, encoding="utf-8")
+        flags = ["--headless", "--disable-gpu", "--no-first-run", f"--user-data-dir={folder}/user", "--virtual-time-budget=10000"]
+        done = subprocess.run([CHROME, *flags, "--dump-dom", file.as_uri()], capture_output=True, timeout=60, check=False)
+    found = re.search("SEEN(.*)END</pre>", done.stdout.decode("utf-8"), re.S)
+    if not found:
+        raise AssertionError((done.stdout + done.stderr).decode("utf-8", "replace")[-3000:])
+    return json.loads(html.unescape(found[1]))
+
+
+class PlanTests(unittest.TestCase):
+    def test_they_start_with_the_paint_and_hold_nothing_up(self) -> None:
+        plan = scene("s").enter("#new", rise.enter(ms=100)).move("#list > li").leave("#list > li", fade.exit(ms=120)).plan()
+        starts = {event.role: event.t for event in interpret(plan) if event.event == "start"}
+        self.assertEqual(starts, {"enter": 0, "move": 0, "leave": 0})
+
+    def test_a_selector_is_needed(self) -> None:
+        for wrong in (scene("s").move(""), scene("s").leave(" ", fade.exit())):
+            with self.assertRaises(PlanError):
+                wrong.plan()
+
+    def test_without_motion_only_the_paint_is_left(self) -> None:
+        ops = scene("s").move("li").update()["ops"]
+        self.assertEqual([op["op"] for op in ops], ["noop"])
+
+
+@unittest.skipUnless(CHROME, "no Chrome")
+class PageTests(unittest.TestCase):
+    def test_each_case(self) -> None:
+        seen = run()
+        for name, (_, _, want) in CASES.items():
+            with self.subTest(name):
+                self.assertEqual(seen[name], want)
+
+
+if __name__ == "__main__":
+    unittest.main()

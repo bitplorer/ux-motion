@@ -211,6 +211,25 @@
   ]
  },
  "features": {
+  "across-a-paint": {
+   "docs": [
+    "docs/02-IR-SPEC.md",
+    "docs/05-PLAYER-CONTRACT.md"
+   ],
+   "modules": [
+    "ux_motion._api",
+    "ux_motion._ir",
+    "ux_motion._player"
+   ],
+   "purpose": "move and leave: elements glide to their new place or fade out as a dead copy when an answer repaints the page.",
+   "symbols": [
+    "ux_motion._api:Scene.leave",
+    "ux_motion._api:Scene.move"
+   ],
+   "tests": [
+    "tests/test_across_paint.py::PageTests::test_each_case"
+   ]
+  },
   "browser-player": {
    "assets": [
     "ux_motion/scripts/ux-motion-player.js"

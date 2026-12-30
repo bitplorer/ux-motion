@@ -1,6 +1,6 @@
-/* ux-motion web.v1.3.0 player — vanilla JS, no framework.
+/* ux-motion web.v1.4.0 player — vanilla JS, no framework.
    Schedule contract: same as ux_motion.interpret.
-   Supports: presence, share (FLIP), bind (scroll/drag), score (multi-hop),
+   Supports: presence, share (FLIP), move and leave (across a paint), bind (scroll/drag), score (multi-hop),
    spring, offset-path, path d morph, reduce_tree swap. */
 (function (global) {
   "use strict";
@@ -11,6 +11,9 @@
   var scores = new Map(); // scoreId -> { nodes: Element[], resolve: fn }
   var shares = new Map(); // shareId -> first rect
   var tapes = new Map(); // planId -> live bind tape (Soft 1 scroll/progress)
+  var looks = new WeakMap(); // move or leave node -> what was there before the paint
+  var ghosts = new Set(); // the boxes with the copies of what left
+  var held = new WeakSet(); // elements that keep the end of an animation as inline style
 
   function prefersReduced() {
     return !!(global.matchMedia && global.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -113,6 +116,7 @@
       tapeIds.push(planId);
     });
     tapeIds.forEach(releaseTape);
+    ghosts.forEach(dropGhost);
   }
 
   function clamp01(n) {
@@ -457,8 +461,7 @@
         function () {
           running.delete(key);
           try {
-            anim.commitStyles();
-            anim.cancel();
+            settle(el, anim, recipe);
           } catch (e) {}
           commitMorphD(el, recipe);
         },
@@ -470,6 +473,22 @@
       commitMorphD(el, recipe);
       return Promise.resolve();
     }
+  }
+
+  // At rest nothing stays on the element: even translate(0) would hold its position: fixed children.
+  function settle(el, anim, recipe) {
+    var to = recipe.to || {};
+    var rest = !recipe.path && !to.x && !to.y && !to.rotate && !to.blur && !to.offset;
+    if (rest && (to.opacity == null || to.opacity === 1) && (to.scale == null || to.scale === 1)) {
+      anim.cancel();
+      if (held.delete(el)) {
+        el.style.opacity = el.style.transform = el.style.filter = "";
+      }
+      return;
+    }
+    anim.commitStyles();
+    held.add(el);
+    anim.cancel();
   }
 
   function mark(el, role, present) {
@@ -614,7 +633,7 @@
   }
 
   function rectOf(el) {
-    var r = el.getBoundingClientRect();
+    var r = global.Element.prototype.getBoundingClientRect.call(el);
     return { left: r.left, top: r.top, width: r.width, height: r.height };
   }
 
@@ -643,6 +662,169 @@
     return animateEl(arrive, inv, "share:" + node.id, reduced).then(function () {
       applyAfter(leave, "hide");
     });
+  }
+
+  function idOf(el) {
+    return nativeRead(global.Element, "id", el);
+  }
+
+  function eachNode(node, visit) {
+    if (!node) return;
+    visit(node);
+    (node.children || node.tracks || [node.child]).forEach(function (child) {
+      eachNode(child, visit);
+    });
+  }
+
+  // Before the paint, for "move" and "leave": it reads, and changes nothing.
+  function look(ops) {
+    (ops || []).forEach(function (op) {
+      var plan = op && String(op.op).indexOf("transition.") === 0 && op.plan;
+      if (!plan || (prefersReduced() && plan.reduced !== "honor")) return;
+      eachNode(plan.root, function (node) {
+        if ((node.kind !== "move" && node.kind !== "leave") || looks.has(node)) return;
+        var rows = [];
+        qa(node.selector).forEach(function (el) {
+          if (idOf(el)) rows.push({ id: idOf(el), el: el, rect: rectOf(el), scroll: node.kind === "leave" && el.scrollTop });
+        });
+        looks.set(node, { rows: rows, style: node.kind === "leave" && rows.length ? inherited(rows[0].el) : {} });
+      });
+    });
+  }
+
+  function lookedAt(node) {
+    var seen = looks.get(node);
+    looks.delete(node);
+    return seen || { rows: [] };
+  }
+
+  function inherited(el) {
+    var parent = nativeRead(global.Node, "parentElement", el);
+    var from = parent ? global.getComputedStyle(parent) : {};
+    var out = {};
+    ["color", "colorScheme", "direction", "fontFamily", "fontSize", "fontStyle", "fontWeight", "letterSpacing", "lineHeight", "listStyleType", "textAlign"].forEach(function (name) {
+      out[name] = from[name];
+    });
+    return out;
+  }
+
+  function inView(r) {
+    return r.width > 0 && r.height > 0 && r.top < global.innerHeight && r.top + r.height > 0 && r.left < global.innerWidth && r.left + r.width > 0;
+  }
+
+  // An element that is there before and after the paint, by its id, glides to its new place.
+  function playMove(node, reduced) {
+    var rows = [];
+    lookedAt(node).rows.forEach(function (row) {
+      row.now = document.getElementById(row.id);
+      row.key = "move:" + row.id;
+      if (row.now && row.rect.width) rows.push(row);
+    });
+    // Write, then read, then write: one layout, however many rows.
+    rows.forEach(function (row) {
+      cancelTarget(row.key);
+    });
+    rows.forEach(function (row) {
+      row.to = rectOf(row.now);
+    });
+    return Promise.all(rows.map(function (row) {
+      var x = row.rect.left - row.to.left;
+      var y = row.rect.top - row.to.top;
+      if (Math.abs(x) < 1 && Math.abs(y) < 1) return null;
+      if (!inView(row.to) && !inView(row.rect)) return null;
+      return animateEl(row.now, Object.assign({}, node.recipe, { from: { x: x, y: y }, to: {} }), row.key, reduced);
+    }));
+  }
+
+  var TABLE_PARTS = /^(TR|TD|TH|TBODY|THEAD|TFOOT|CAPTION|COL|COLGROUP)$/; // nothing outside of a table
+  var NOT_COPIED = /^(SCRIPT|STYLE|LINK|META|BASE|TEMPLATE|IFRAME|FRAME|OBJECT|EMBED|VIDEO|AUDIO|ANIMATE|SET)$/;
+  var NOT_KEPT = /^(id|name|for|form|action|formaction|href|xlink:href|ping|autofocus|tabindex|contenteditable|checked|selected|nonce|is|slot)$|^(on|data-|hx-|x-|popover|command)/i;
+  var blank;
+
+  // Only the look of an element: no identity, no wiring, nothing that a visitor typed, nothing that runs.
+  function deadCopy(el) {
+    // A document without a window: in it no custom element starts and nothing loads.
+    blank = blank || new global.DOMParser().parseFromString("", "text/html");
+    var box = blank.createElement("div");
+    box.appendChild(blank.importNode(el, true));
+    box.querySelectorAll("*").forEach(function (node) {
+      var tag = nativeRead(global.Element, "tagName", node).toUpperCase();
+      if (NOT_COPIED.test(tag)) return global.Element.prototype.remove.call(node);
+      var attrs = nativeRead(global.Element, "attributes", node);
+      for (var i = attrs.length - 1; i >= 0; i--) {
+        var name = attrs[i].name;
+        if (name === "contenteditable") global.Element.prototype.replaceChildren.call(node);
+        if (NOT_KEPT.test(name) && !(tag === "USE" && /href$/.test(name))) removeAttr(node, name);
+      }
+      if (tag.indexOf("-") > 0) {
+        var plain = blank.createElement("div");
+        ["class", "style"].forEach(function (name) {
+          if (node.hasAttribute(name)) setAttr(plain, name, node.getAttribute(name));
+        });
+        plain.append.apply(plain, Array.from(node.childNodes));
+        node.replaceWith(plain);
+      } else if (tag === "INPUT" || tag === "TEXTAREA") {
+        if (/^(submit|button|reset)$/.test(node.type)) return; // its value is its label
+        if (tag === "TEXTAREA") node.textContent = "";
+        node.value = "";
+        removeAttr(node, "value");
+        node.checked = false;
+      } else if (tag === "SELECT") node.selectedIndex = -1;
+      else if (tag === "BUTTON" || tag === "OPTION") removeAttr(node, "value");
+    });
+    return box.firstElementChild;
+  }
+
+  // What the paint took away plays its exit as a dead copy over the page.
+  function playLeave(node, reduced) {
+    var seen = lookedAt(node);
+    var box = document.createElement("div");
+    var copies = [];
+    seen.rows.forEach(function (row) {
+      if (!inView(row.rect) || document.getElementById(row.id)) return;
+      // Connected, or with another id: the paint used the element for something else.
+      if (nativeRead(global.Node, "isConnected", row.el) || idOf(row.el) !== row.id) return;
+      if (TABLE_PARTS.test(nativeRead(global.Element, "tagName", row.el))) return;
+      // Its parent left as well, and the copy of that has it in it.
+      if (copies.some(function (one) { return global.Node.prototype.contains.call(one.row.el, row.el); })) return;
+      var copy = deadCopy(row.el);
+      if (!copy) return;
+      Object.assign(copy.style, {
+        position: "fixed", inset: "auto", left: row.rect.left + "px", top: row.rect.top + "px", margin: "0",
+        width: row.rect.width + "px", height: row.rect.height + "px", boxSizing: "border-box",
+        minWidth: "0", minHeight: "0", maxWidth: "none", maxHeight: "none",
+        translate: "none", animation: "none", transition: "none",
+      });
+      box.appendChild(copy);
+      copies.push({ el: copy, row: row });
+    });
+    if (!copies.length) return Promise.resolve();
+    setAttr(box, "inert", "");
+    setAttr(box, "aria-hidden", "true");
+    setAttr(box, "popover", "manual"); // so it is over an open dialog, too
+    Object.assign(box.style, {
+      position: "fixed", inset: "0 auto auto 0", width: "0", height: "0", margin: "0", padding: "0", border: "0",
+      overflow: "visible", background: "none", pointerEvents: "none",
+    }, seen.style);
+    document.body.appendChild(box);
+    ghosts.add(box);
+    if (box.showPopover) box.showPopover();
+    copies.forEach(function (copy) {
+      if (copy.row.scroll) copy.el.scrollTop = copy.row.scroll;
+      animateEl(copy.el, node.recipe, copy.el, reduced);
+    });
+    // By a timer: a hidden tab does not finish its animations.
+    return new Promise(function (done) {
+      setTimeout(function () {
+        dropGhost(box);
+        done();
+      }, recipeDuration(node.recipe, reduced) + (node.recipe.delay || 0) + 50);
+    });
+  }
+
+  function dropGhost(box) {
+    ghosts.delete(box);
+    box.remove();
   }
 
   function playTrack(node, reduced) {
@@ -689,6 +871,8 @@
     if (node.kind === "track" || node.kind === "stagger" || node.kind === "share") {
       return playTrack(node, reduced);
     }
+    if (node.kind === "move") return playMove(node, reduced);
+    if (node.kind === "leave") return playLeave(node, reduced);
     if (node.kind === "group") {
       return playPhase(
         { kind: "phase", mode: node.mode || "wait", children: node.tracks || [] },
@@ -831,7 +1015,7 @@
   }
 
   function runPlan(plan) {
-    var reduced = plan.reduced || "simplify";
+    var reduced = plan.reduced || "skip";
     var ctx = { planId: plan.id };
     if (reduced === "swap" && plan.reduce_tree && prefersReduced()) {
       return playNode(plan.reduce_tree, "skip", ctx);
@@ -938,6 +1122,7 @@
   }
 
   function applyOps(ops) {
+    look(ops); // for a host whose list has the paint in it. MotionChannel has looked before Channel's paint
     return (ops || []).reduce(function (p, op) {
       return p.then(function () {
         return applyOp(op);
@@ -962,10 +1147,11 @@
     play: playPlan,
     applyOps: applyOps,
     applyOp: applyOp,
+    look: look,
     cancel: cancelAll,
     boot: bootEmbedded,
     scrub: scrub,
-    version: "1.3.0",
+    version: "1.4.0",
   };
 
   if (typeof document !== "undefined" && document.addEventListener) {
