@@ -5,16 +5,11 @@ Needs Chrome, as ``test_player_targets``. All cases run in one page, because a b
 
 from __future__ import annotations
 
-import html
 import json
-import re
-import subprocess
-import tempfile
 import unittest
-from pathlib import Path
 from typing import Any
 
-from tests.test_player_targets import CHROME, PLAYER
+from tests.test_player_targets import CHROME, PLAYER, seen_by_chrome
 from ux_motion import PlanError, fade, interpret, rise, scene
 
 ROW = "display:block;height:20px"
@@ -237,15 +232,7 @@ def run() -> dict[str, Any]:
       }}
       $("pre").textContent = "SEEN" + JSON.stringify(seen) + "END";
     }})();</script>"""
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-        file = Path(folder, "page.html")
-        file.write_text(page, encoding="utf-8")
-        flags = ["--headless", "--disable-gpu", "--no-first-run", f"--user-data-dir={folder}/user", "--virtual-time-budget=10000"]
-        done = subprocess.run([CHROME, *flags, "--dump-dom", file.as_uri()], capture_output=True, timeout=60, check=False)
-    found = re.search("SEEN(.*)END</pre>", done.stdout.decode("utf-8"), re.S)
-    if not found:
-        raise AssertionError((done.stdout + done.stderr).decode("utf-8", "replace")[-3000:])
-    return json.loads(html.unescape(found[1]))
+    return seen_by_chrome(page)
 
 
 class PlanTests(unittest.TestCase):
