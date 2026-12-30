@@ -11,6 +11,12 @@ The **plan IR** uses a separate major (`IR_VERSION` / plan field `v`). See `docs
 
 - **Deps:** optional `ux-dom` extra pinned to a ux-dom commit (F-14). CI installs it and fails on any skipped test, so the tests that render through ux-dom always run. A second job runs without ux-dom (#18).
 
+### Fixed — a target finds its element whatever characters the id has
+
+An animation or op for `#a.b`, `#row:7` or `#1x` did nothing, because the
+player read the id as CSS. The element with exactly this id now comes first,
+then CSS as before, the same rule as in ux-channel.
+
 ### Security — the names of form fields do not affect the player
 
 The player read an element's own properties, and in a `<form>` a field can

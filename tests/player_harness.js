@@ -387,6 +387,7 @@ console.error = function () {
 
 global.window = global;
 global.document = document;
+global.CSS = { escape: String }; // queryAll takes an id as it is
 global.Node = global.Element = Element;
 global.CustomEvent = function CustomEvent(type, init) {
   this.type = type;
