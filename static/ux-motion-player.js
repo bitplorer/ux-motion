@@ -16,9 +16,16 @@
     return !!(global.matchMedia && global.matchMedia("(prefers-reduced-motion: reduce)").matches);
   }
 
+  // "#id" takes the id as it is: "#a.b", "#a:b" and "#1x" are other selectors for CSS, or none.
+  // Only if there is no such element, CSS decides.
+  function css(sel) {
+    var id = /^#\S+$/.test(sel) && sel.slice(1);
+    return id && document.getElementById(id) ? "#" + CSS.escape(id) : sel;
+  }
+
   function q(sel, root) {
     try {
-      return (root || document).querySelector(sel);
+      return (root || document).querySelector(css(sel));
     } catch (e) {
       return null;
     }
@@ -26,7 +33,7 @@
 
   function qa(sel, root) {
     try {
-      return Array.prototype.slice.call((root || document).querySelectorAll(sel));
+      return Array.prototype.slice.call((root || document).querySelectorAll(css(sel)));
     } catch (e) {
       return [];
     }

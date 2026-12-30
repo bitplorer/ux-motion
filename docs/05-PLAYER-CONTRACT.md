@@ -97,6 +97,11 @@ For any plan **without** bind/scroll side effects:
 
 `morph`, `remove`, `set_attr`, `set_text` are applied for `send.update` Results and mixed payloads. `set_attr` / `remove` apply to **all** `querySelectorAll` matches.
 
+Every target is a CSS selector, except that `#` and an id without spaces takes the id as it is:
+`#row:7`, `#a.b` and `#1x` find the elements with these ids. If there is none, CSS reads it:
+`#cart.open` is then the element `cart` with the class `open`. A target that is not there, or is
+no selector, is passed over and the other tracks play. HTML written by visitors must not carry ids.
+
 In `set_attr`, `null` and `false` remove an attribute and `true` sets it empty. Where a word for "off" has a meaning, a boolean is written as the word: `true` / `false` on `aria-*`, `data-*`, `contenteditable`, `draggable`, `focusable`, `spellcheck`, `writingsuggestions`, `hx-boost`, `hx-history`, `hx-push-url`, `hx-replace-url` and `hx-validate`, `on` / `off` on `autocapitalize`, `autocomplete` and `autocorrect`, `yes` / `no` on `translate`. ux-dom and ux-channel do the same.
 
 ### Security
