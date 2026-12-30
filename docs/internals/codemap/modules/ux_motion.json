@@ -13,6 +13,7 @@
    "tests/test_hof.py",
    "tests/test_packaging.py",
    "tests/test_player_edges.py",
+   "tests/test_player_targets.py",
    "tests/test_presence.py",
    "tests/test_render_model.py",
    "tests/test_soft1_scrub.py",
