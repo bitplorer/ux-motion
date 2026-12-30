@@ -798,12 +798,14 @@
 
   // Only the look of an element, built anew: a clone would also be the same custom element, with its shadow root.
   function deadCopy(el, hidden) {
-    var name = nativeRead(global.Element, "localName", el); // without a prefix: <x:script> is a script too
+    var name = nativeRead(global.Element, "localName", el);
     var tag = name.toUpperCase();
     if (NOT_COPIED.test(tag) || hidden.has(el)) return null;
     var space = nativeRead(global.Element, "namespaceURI", el);
     var svg = space === "http://www.w3.org/2000/svg";
-    var copy = document.createElementNS(space, tag.indexOf("-") > 0 ? "div" : name);
+    // Only a plain name makes the same element again: createElementNS reads others in its own way.
+    var copy = document.createElementNS(space, /^[a-z][a-z0-9]*$/i.test(name) ? name : "div");
+    if (NOT_COPIED.test(copy.localName.toUpperCase())) return null;
     var typed = tag === "TEXTAREA";
     Array.from(nativeRead(global.Element, "attributes", el)).forEach(function (attr) {
       if (attr.name === "contenteditable") typed = true;
