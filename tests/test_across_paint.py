@@ -70,6 +70,27 @@ CASES: dict[str, tuple[str, list[Any], Any]] = {
         [MOVE, MOVE],
         [0, True, 0],
     ),
+    "four quick answers with kept rows": (
+        """main.innerHTML = list("a", "b", "c", "d");
+        const seen = [];
+        for (const i of [0, 1, 2, 3]) {
+          const before = y("a");
+          await answer(plan[i], () => i % 2 ? $("#list").prepend($("#a")) : $("#list").append($("#a")));
+          seen.push(before === y("a"), document.getAnimations().filter((a) => a.effect.target.id === "a").length);
+          await at(30);
+        }
+        return seen""",
+        [MOVE, MOVE, MOVE, MOVE],
+        [True, 1, True, 1, True, 1, True, 1],
+    ),
+    "what comes back at once is not under its old copy": (
+        """main.innerHTML = list("a", "b", "c");
+        await answer(plan[0], () => $("#list").outerHTML = list("c"));
+        await answer(plan[1], () => $("#list").outerHTML = list("a", "c"));
+        return ghosts().map((box) => box.textContent)""",
+        [LEAVE, MOVE],
+        ["b"],
+    ),
     "of 500 rows only those in view are animated": (
         """const ids = Array.from({ length: 500 }, (_, i) => "r" + i);
         main.innerHTML = list(...ids);

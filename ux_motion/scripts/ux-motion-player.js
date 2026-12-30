@@ -12,7 +12,7 @@
   var shares = new Map(); // shareId -> first rect
   var tapes = new Map(); // planId -> live bind tape (Soft 1 scroll/progress)
   var looks = new WeakMap(); // move or leave node -> what was there before the paint
-  var ghosts = new Set(); // the boxes with the copies of what left
+  var ghosts = new Map(); // a box over the page -> the copies in it of what left
   var held = new WeakSet(); // elements that keep the end of an animation as inline style
 
   function prefersReduced() {
@@ -116,7 +116,7 @@
       tapeIds.push(planId);
     });
     tapeIds.forEach(releaseTape);
-    ghosts.forEach(dropGhost);
+    Array.from(ghosts.keys()).forEach(dropGhost);
   }
 
   function clamp01(n) {
@@ -457,17 +457,19 @@
         fill: recipe.fill || "both",
       });
       running.set(key, anim);
+      // This comes after a newer animation took the key, if that one cancelled this.
+      var release = function () {
+        if (running.get(key) === anim) running.delete(key);
+      };
       return anim.finished.then(
         function () {
-          running.delete(key);
+          release();
           try {
             settle(el, anim, recipe);
           } catch (e) {}
           commitMorphD(el, recipe);
         },
-        function () {
-          running.delete(key);
-        }
+        release
       );
     } catch (e) {
       commitMorphD(el, recipe);
@@ -872,7 +874,7 @@
       }, recipeDuration(node.recipe, reduced) + (node.recipe.delay || 0) + 50);
     });
     document.documentElement.appendChild(box); // not in the body, which a paint can morph
-    ghosts.add(box);
+    ghosts.set(box, copies);
     if (top) box.showPopover();
     copies.forEach(function (copy) {
       if (copy.row.scroll) copy.el.scrollTop = copy.row.scroll;
@@ -1183,6 +1185,11 @@
   function applyOps(ops) {
     look(ops); // for a host whose list has the paint in it. MotionChannel has looked before Channel's paint
     setTimeout(forget, 0, ops);
+    ghosts.forEach(function (copies) {
+      copies.forEach(function (one) {
+        if (document.getElementById(one.row.id)) one.el.remove(); // it is back
+      });
+    });
     return (ops || []).reduce(function (p, op) {
       return p.then(function () {
         return applyOp(op);
