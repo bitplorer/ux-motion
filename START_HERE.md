@@ -29,7 +29,7 @@ Not a React library. Not a CSS framework. Not a client-side DSL the browser inve
 ## 2. Five minutes
 
 ```bash
-pip install ux-motion
+pip install "ux-motion @ git+https://github.com/bitplorer/ux-motion.git"   # not on PyPI yet
 # or from this tree:
 pip install -e .
 ```

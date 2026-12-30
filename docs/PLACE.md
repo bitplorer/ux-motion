@@ -16,7 +16,7 @@ Product behavior and DOM construction.
 
 ## Install
 
-pip install ux-motion. Import ux_motion. No CLI. Python 3.14 or newer.
+pip install "ux-motion @ git+https://github.com/bitplorer/ux-motion.git". Import ux_motion. No CLI. Python 3.14 or newer.
 
 ## Doors
 
