@@ -63,10 +63,15 @@ For any plan **without** bind/scroll side effects:
 
 1. `MotionChannel` calls `look` before Channel's paint. It reads the places and changes nothing.
 2. After the paint, `move` animates from the old place to the new one, only the elements in view. It does not scale.
-3. `leave` puts a copy of each element that is gone at its old place, in the top layer. The copy is `inert` and
-   `aria-hidden`. It has no `id`, `name`, link, `data-*` or handler, nothing typed, and no script, frame or media.
+3. `leave` puts a copy of each element that is gone at its old place. The copy is `inert` and `aria-hidden`, and it is
+   built anew with only what an element looks like: tags, classes, styles, states such as `aria-checked`, pictures.
+   So it has no `id`, `name`, link, `data-*` or handler, nothing typed, and no script, frame, media or shadow root.
    Custom elements in it are plain boxes. It goes after its time, by a timer, so in a hidden tab too.
-4. A copy stands outside of its old parents: CSS that needs them (`.list > li`) does not reach it. Classes at the tag do.
+4. It shows only what the page showed: nothing hidden, and nothing outside of a scroll box. It is over an open dialog
+   only if the element was in that dialog.
+5. Both need the plan to start with its answer. If it waits (`queue`, a later step of a `sequence`, a second plan in the
+   same answer), nothing plays for them. A picture that may not be cached is loaded again for the copy.
+6. A copy stands outside of its old parents: CSS that needs them (`.list > li`) does not reach it. Classes at the tag do.
    Parts of a table get no copy.
 
 ### Bind

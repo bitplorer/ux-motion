@@ -23,7 +23,7 @@ HELPERS = """
   const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
   const $ = (sel) => document.querySelector(sel), main = $("main");
   const y = (id) => Math.round(document.getElementById(id).getBoundingClientRect().top);
-  const ghosts = () => [...document.querySelectorAll("body > div[inert]")];
+  const ghosts = () => [...document.querySelectorAll("html > div[inert]")];
   const list = (...ids) => `<ul id="list" style="margin:0;padding:0">${ids.map((id) => `<li id="${id}" style="ROW">${id}</li>`).join("")}</ul>`;
   // Time is set by hand: a headless page has no steady frames.
   const at = async (ms) => { await sleep(0); document.getAnimations().forEach((a) => { a.pause(); a.currentTime = ms; }); };
@@ -97,33 +97,69 @@ CASES: dict[str, tuple[str, list[Any], Any]] = {
     "the copy is dead": (
         """window.made = 0;
         customElements.define("x-tag", class extends HTMLElement { constructor() { super(); window.made++; } });
+        customElements.define("x-button", class extends HTMLButtonElement { constructor() { super(); window.made++; } }, { extends: "button" });
         main.innerHTML = `<dialog open id="panel" data-channel-id="panel"><form id="f" action="/pay" name="n">
           <input name="secret" value="typed" autofocus><input type="checkbox" name="c" checked><textarea name="t">text</textarea>
           <select name="s"><option value="1">One</option><option value="2" selected>Two</option></select>
           <button data-channel-cap="cap" data-ux-action="go" onclick="made=99" value="v" tabindex="0">Go</button>
-          <a href="/x">link</a><x-tag class="k">inside</x-tag><script>window.ran = 1<\\/script><iframe></iframe><p contenteditable>typed</p></form></dialog>`;
-        const field = $("#panel input"); field.value = "typed later"; $("#panel textarea").value = "more"; field.focus();
+          <a href="/x">link</a><x-tag class="k">inside</x-tag><button is="x-button" @click="go">b</button><span></span><script>window.ran = 1<\\/script><iframe></iframe><p contenteditable>typed</p></form></dialog>`;
+        const field = $("#panel input"); $("#panel span").attachShadow({ mode: "open", clonable: true }).innerHTML = "<input name=typed>"; field.value = "typed later"; $("#panel textarea").value = "more"; field.focus();
         const made = window.made;
         await answer(plan[0], () => $("#panel").remove());
         const box = ghosts()[0];
         const names = [...new Set([...box.querySelectorAll("*")].flatMap((el) => el.getAttributeNames()))].sort();
         box.querySelector("button").focus();
-        return { names, html: box.innerHTML.match(/typed|cap|more|text<|pay|script|iframe|x-tag/g), kept: box.textContent.includes("inside"),
+        return { names, html: box.innerHTML.match(/typed|cap|more|text<|pay|go|script|iframe|x-tag/g), shadow: [...box.querySelectorAll("*")].some((el) => el.shadowRoot), kept: box.textContent.includes("inside"),
           values: [...box.querySelectorAll("input,textarea,select")].map((el) => el.type === "checkbox" ? el.checked : el.value),
           made: window.made - made, focus: document.activeElement.tagName, hidden: box.getAttribute("aria-hidden"),
           ids: document.querySelectorAll("[id=panel],[id=f]").length }""",
         [LEAVE],
         {
-            "names": ["class", "open", "style", "type"], "html": None, "kept": True, "values": ["", False, "", ""],
+            "names": ["class", "open", "style", "type"], "html": None, "shadow": False, "kept": True, "values": ["", False, "", ""],
             "made": 0, "focus": "BODY", "hidden": "true", "ids": 0,
         },
     ),
     "over a dialog that stays open": (
         """main.innerHTML = `<dialog id="d">${list("a", "b")}</dialog>`; $("#d").showModal();
         await answer(plan[0], () => $("#list").outerHTML = list("b"));
-        return [ghosts()[0].matches(":popover-open"), $("#d").matches(":modal")]""",
-        [LEAVE],
-        [True, True],
+        const seen = [ghosts()[0].matches(":popover-open"), $("#d").matches(":modal")];
+        main.innerHTML = list("a", "b") + `<dialog id="d">Over the list</dialog>`; $("#d").showModal(); UxMotion.cancel();
+        await answer(plan[1], () => $("#a").remove());
+        return [...seen, ghosts()[0].matches(":popover-open")]""",
+        [LEAVE, LEAVE],
+        [True, True, False],
+    ),
+    "a plan that starts late shows nothing that is long gone": (
+        """main.innerHTML = list("a", "b") + "<p id=new></p>";
+        UxMotion.applyOps(plan[0]);
+        await answer(plan[1], () => $("#list").outerHTML = list("b"));
+        await finish(); await sleep(50);
+        const late = ghosts().length;
+        main.innerHTML = list("a", "b") + "<p id=new></p>";
+        await answer(plan[2], () => $("#list").outerHTML = list("b"));
+        await finish(); await sleep(50);
+        return [late, ghosts().length]""",
+        [
+            scene("other").enter("#new", rise.enter()),
+            scene("s").interrupt("queue").leave("#list > li", fade.exit()),
+            scene("t").sequence().enter("#new", rise.enter()).leave("#list > li", fade.exit()),
+        ],
+        [0, 0],
+    ),
+    "a copy shows nothing that the page did not": (
+        """const seen = [];
+        const leave = async (i, html) => {
+          UxMotion.cancel(); main.innerHTML = html;
+          await answer(plan[i], () => document.querySelectorAll("#list > li").forEach((el) => el.remove()));
+          seen.push(ghosts().map((box) => [...box.children].map((el) => el.textContent + el.style.clipPath)).flat());
+        };
+        await leave(0, `<div style="visibility:hidden">${list("a")}</div>`);
+        await leave(1, `<div style="opacity:0">${list("a")}</div>`);
+        await leave(2, `<div style="height:30px;overflow:auto">${list("a", "b", "c")}</div>`);
+        await leave(3, `<style>[data-x] b { display: none }</style><ul id=list data-x><li id=a>text<b>secret</b></li></ul>`);
+        return seen""",
+        [LEAVE, LEAVE, LEAVE, LEAVE],
+        [[], [], ["a", "binset(0px 0px 10px)"], ["text"]],
     ),
     "no copy of what is still there, was out of view or is part of a table": (
         """const none = [];
