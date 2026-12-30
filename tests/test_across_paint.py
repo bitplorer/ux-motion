@@ -19,6 +19,7 @@ from ux_motion import PlanError, fade, interpret, rise, scene
 
 ROW = "display:block;height:20px"
 HELPERS = """
+  window.matchMedia = () => ({ matches: false }); // a CI machine can have motion turned off
   const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
   const $ = (sel) => document.querySelector(sel), main = $("main");
   const y = (id) => Math.round(document.getElementById(id).getBoundingClientRect().top);
