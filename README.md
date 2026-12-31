@@ -36,8 +36,10 @@ This layer **owns presence/transition plans as data**. It does not own product b
 
 ## Install
 
+Install from GitHub: the packages are not on PyPI yet.
+
 ```bash
-pip install ux-motion
+pip install "ux-motion @ git+https://github.com/bitplorer/ux-motion.git"
 # or from this tree:
 pip install -e .
 python -c "from ux_motion import scene, fade; print(scene('x').enter('#a', fade.enter()).plan()['id'])"

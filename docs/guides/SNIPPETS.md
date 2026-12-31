@@ -42,7 +42,7 @@ Every block is meant to run (or to be the exact fragment you drop into a running
 Pure Python façade. Vanilla JS player. No React. IR v1 additive.
 
 ```bash
-pip install ux-motion
+pip install "ux-motion @ git+https://github.com/bitplorer/ux-motion.git"
 python -c "from ux_motion import scene, fade; print(scene('x').enter('#a', fade.enter()).plan()['id'])"
 ```
 
